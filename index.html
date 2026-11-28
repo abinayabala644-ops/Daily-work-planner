@@ -814,6 +814,51 @@
       text-align: left;
     }
 
+    .date-display-row-with-mic {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .date-display-row-with-mic .selected-date-display {
+      margin-top: 0;
+    }
+
+    .btn-date-voice-mic {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border: 1px solid var(--slate-300);
+      border-radius: 50%;
+      background: var(--slate-100);
+      color: #64748b;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+      flex-shrink: 0;
+    }
+
+    .btn-date-voice-mic:hover {
+      background: #eff6ff;
+      color: #2563eb;
+      border-color: #93c5fd;
+    }
+
+    .btn-date-voice-mic:focus-visible {
+      outline: 2px solid #2563eb;
+      outline-offset: 2px;
+    }
+
+    .btn-date-voice-mic.listening {
+      background: #ef4444;
+      color: #ffffff;
+      border-color: #dc2626;
+      animation: pulse-mic 1.4s infinite;
+    }
+
     .selected-date-slot-display {
       font-size: 0.82rem;
       font-weight: 600;
@@ -930,7 +975,7 @@
       width: 100%;
       min-height: 48px;
       height: auto;
-      padding: 10px 14px;
+      padding: 10px 42px 10px 14px;
       font-size: 1rem;
       border: 1px solid var(--slate-300);
       border-radius: 10px;
@@ -948,6 +993,282 @@
       outline: 2px solid #2563eb;
       outline-offset: 1px;
       box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+    }
+
+    /* Voice-to-Text Input Container & Mic Button */
+    .task-input-with-voice {
+      position: relative;
+      width: 100%;
+      display: block;
+    }
+
+    .btn-voice-mic {
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 50%;
+      background: transparent;
+      color: #64748b;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+      z-index: 2;
+    }
+
+    .btn-voice-mic:hover {
+      background: #f1f5f9;
+      color: #2563eb;
+      border-color: #cbd5e1;
+    }
+
+    .btn-voice-mic:focus-visible {
+      outline: 2px solid #2563eb;
+      outline-offset: 2px;
+    }
+
+    .btn-voice-mic.listening {
+      background: #ef4444;
+      color: #ffffff;
+      animation: pulse-mic 1.4s infinite;
+    }
+
+    @keyframes pulse-mic {
+      0% {
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6);
+      }
+      70% {
+        box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
+      }
+      100% {
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+      }
+    }
+
+    /* Voice Language Selection Dialog */
+    .voice-lang-options {
+      display: flex;
+      gap: 12px;
+      margin: 18px 0 10px 0;
+    }
+
+    .voice-lang-btn {
+      flex: 1;
+      padding: 14px 12px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      font-family: inherit;
+      border: 2px solid var(--slate-300);
+      border-radius: 10px;
+      background: #ffffff;
+      color: var(--slate-800);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.15s ease;
+    }
+
+    .voice-lang-btn:hover {
+      border-color: #2563eb;
+      background: #eff6ff;
+      color: #1d4ed8;
+    }
+
+    .voice-lang-btn:focus-visible {
+      outline: 2px solid #2563eb;
+      outline-offset: 2px;
+    }
+
+    .voice-lang-subtext {
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: #64748b;
+    }
+
+    /* Voice Dictation Live Banner / Controls */
+    .voice-live-status-box {
+      border: 1px solid #bfdbfe;
+      background: #eff6ff;
+      border-radius: 12px;
+      padding: 16px;
+      margin: 16px 0;
+      text-align: center;
+    }
+
+    .voice-live-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      color: #1e40af;
+      margin-bottom: 8px;
+      font-size: 0.95rem;
+    }
+
+    .voice-live-dot {
+      width: 10px;
+      height: 10px;
+      background: #ef4444;
+      border-radius: 50%;
+      display: inline-block;
+      animation: pulse-mic 1s infinite;
+    }
+
+    .voice-transcript-preview {
+      min-height: 52px;
+      max-height: 120px;
+      overflow-y: auto;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+      color: #0f172a;
+      text-align: left;
+      font-style: italic;
+    }
+
+    .voice-action-btn-group {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+      justify-content: flex-end;
+    }
+
+    /* Voice Task Edit Action Selection (Add, Replace, Edit) */
+    .voice-action-choice-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin: 18px 0;
+    }
+
+    .voice-choice-card {
+      border: 1px solid var(--slate-300);
+      border-radius: 10px;
+      padding: 12px 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      background: #ffffff;
+      transition: all 0.15s ease;
+      text-align: left;
+      font-family: inherit;
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .voice-choice-card:hover {
+      border-color: #2563eb;
+      background: #eff6ff;
+    }
+
+    .voice-choice-card:focus-visible {
+      outline: 2px solid #2563eb;
+      outline-offset: 2px;
+    }
+
+    .voice-choice-icon {
+      font-size: 1.25rem;
+      line-height: 1;
+      margin-top: 2px;
+    }
+
+    .voice-choice-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--slate-900);
+      margin-bottom: 2px;
+    }
+
+    .voice-choice-desc {
+      font-size: 0.82rem;
+      color: var(--slate-600);
+      margin: 0;
+    }
+
+    .voice-preview-comparison {
+      background: #f8fafc;
+      border: 1px solid var(--slate-200);
+      border-radius: 8px;
+      padding: 12px;
+      margin: 14px 0;
+      font-size: 0.9rem;
+    }
+
+    .voice-comparison-label {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #64748b;
+      margin-bottom: 4px;
+    }
+
+    .voice-comparison-val {
+      color: #0f172a;
+      font-weight: 500;
+      margin-bottom: 10px;
+    }
+
+    .voice-comparison-val:last-child {
+      margin-bottom: 0;
+    }
+
+    /* Slot Picker for Replace Action */
+    .voice-slot-picker-list {
+      max-height: 220px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 14px 0;
+    }
+
+    .voice-slot-picker-btn {
+      width: 100%;
+      text-align: left;
+      padding: 10px 14px;
+      border: 1px solid var(--slate-300);
+      border-radius: 8px;
+      background: #ffffff;
+      cursor: pointer;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      transition: all 0.15s ease;
+      box-sizing: border-box;
+    }
+
+    .voice-slot-picker-btn:hover {
+      border-color: #2563eb;
+      background: #eff6ff;
+    }
+
+    .voice-slot-picker-btn:focus-visible {
+      outline: 2px solid #2563eb;
+      outline-offset: 1px;
+    }
+
+    .voice-slot-picker-time {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #2563eb;
+    }
+
+    .voice-slot-picker-task {
+      font-size: 0.92rem;
+      color: var(--slate-900);
+      font-weight: 500;
     }
 
 
@@ -3728,8 +4049,101 @@
       color: #f9fafb;
     }
 
-    [data-theme="dark"] .task-search-item-meta {
-      color: #9ca3af;
+    [data-theme="dark"] .btn-date-voice-mic {
+      background: #1e293b;
+      border-color: #374151;
+      color: #94a3b8;
+    }
+
+    [data-theme="dark"] .btn-date-voice-mic:hover {
+      background: #1e3a8a30;
+      border-color: #3b82f6;
+      color: #60a5fa;
+    }
+
+    [data-theme="dark"] .btn-date-voice-mic.listening {
+      background: #ef4444;
+      border-color: #dc2626;
+      color: #ffffff;
+    }
+
+    [data-theme="dark"] .btn-voice-mic {
+      color: #94a3b8;
+    }
+
+    [data-theme="dark"] .btn-voice-mic:hover {
+      background: #334155;
+      color: #60a5fa;
+      border-color: #475569;
+    }
+
+    [data-theme="dark"] .voice-lang-btn,
+    [data-theme="dark"] .voice-choice-card {
+      background: #1e293b;
+      border-color: #374151;
+      color: #f1f5f9;
+    }
+
+    [data-theme="dark"] .voice-lang-btn:hover,
+    [data-theme="dark"] .voice-choice-card:hover {
+      background: #1e3a8a30;
+      border-color: #3b82f6;
+    }
+
+    [data-theme="dark"] .voice-lang-subtext,
+    [data-theme="dark"] .voice-choice-desc {
+      color: #94a3b8;
+    }
+
+    [data-theme="dark"] .voice-choice-title {
+      color: #f8fafc;
+    }
+
+    [data-theme="dark"] .voice-live-status-box {
+      background: #17255430;
+      border-color: #1e40af;
+    }
+
+    [data-theme="dark"] .voice-live-indicator {
+      color: #93c5fd;
+    }
+
+    [data-theme="dark"] .voice-transcript-preview {
+      background: #0f172a;
+      border-color: #334155;
+      color: #f8fafc;
+    }
+
+    [data-theme="dark"] .voice-preview-comparison {
+      background: #0f172a;
+      border-color: #334155;
+    }
+
+    [data-theme="dark"] .voice-comparison-label {
+      color: #94a3b8;
+    }
+
+    [data-theme="dark"] .voice-comparison-val {
+      color: #f8fafc;
+    }
+
+    [data-theme="dark"] .voice-slot-picker-btn {
+      background: #1e293b;
+      border-color: #374151;
+      color: #f1f5f9;
+    }
+
+    [data-theme="dark"] .voice-slot-picker-btn:hover {
+      background: #1e3a8a30;
+      border-color: #3b82f6;
+    }
+
+    [data-theme="dark"] .voice-slot-picker-time {
+      color: #60a5fa;
+    }
+
+    [data-theme="dark"] .voice-slot-picker-task {
+      color: #f8fafc;
     }
 
     [data-theme="dark"] .calendar-modal-header,
@@ -4207,7 +4621,19 @@
           <button type="button" id="btn-today" class="date-nav-btn" aria-pressed="true">Today</button>
           <button type="button" id="btn-tomorrow" class="date-nav-btn" aria-pressed="false">Tomorrow</button>
         </div>
-        <div id="selected-date-text" class="selected-date-display"></div>
+        <div class="date-display-row-with-mic">
+          <div id="selected-date-text" class="selected-date-display"></div>
+          <button type="button" id="btn-date-time-voice-mic" class="btn-date-voice-mic"
+            aria-label="Speak starting and ending time" title="Speak starting and ending time (Tamil / English)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+              <line x1="12" y1="19" x2="12" y2="23"></line>
+              <line x1="8" y1="23" x2="16" y2="23"></line>
+            </svg>
+          </button>
+        </div>
       </div>
 
       <div class="form-group">
@@ -4277,8 +4703,18 @@
 
       <div class="form-group" style="margin-bottom: 20px;">
         <label for="slot-task-input" class="form-label">Work for this slot</label>
-        <textarea id="slot-task-input" class="textarea-box"
-          placeholder="Type what you plan to do in this slot…"></textarea>
+        <div class="task-input-with-voice">
+          <textarea id="slot-task-input" class="textarea-box"
+            placeholder="Type what you plan to do in this slot…"></textarea>
+          <button type="button" id="slot-voice-mic-btn" class="btn-voice-mic" aria-label="Dictate task with voice" title="Dictate task (Tamil / English)">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+              <line x1="12" y1="19" x2="12" y2="23"></line>
+              <line x1="8" y1="23" x2="16" y2="23"></line>
+            </svg>
+          </button>
+        </div>
       </div>
 
       <div class="slot-actions-row">
@@ -4391,7 +4827,17 @@
 
       <div class="summary-edit-field">
         <label for="summary-edit-task-input">Today's Task</label>
-        <textarea id="summary-edit-task-input" rows="3" placeholder="What are you working on?"></textarea>
+        <div class="task-input-with-voice">
+          <textarea id="summary-edit-task-input" rows="3" placeholder="What are you working on?"></textarea>
+          <button type="button" id="summary-edit-voice-mic-btn" class="btn-voice-mic" aria-label="Dictate task with voice" title="Dictate task (Tamil / English)">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+              <line x1="12" y1="19" x2="12" y2="23"></line>
+              <line x1="8" y1="23" x2="16" y2="23"></line>
+            </svg>
+          </button>
+        </div>
       </div>
 
       <div class="summary-edit-actions">
@@ -4631,6 +5077,409 @@
 
       <div id="task-search-results" class="task-search-results-list" role="region" aria-live="polite">
         <p class="task-search-empty-hint">Type above to search through your tasks.</p>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Voice Language Selection Modal -->
+  <dialog id="voice-lang-dialog">
+    <div class="modal-box" style="max-width: 400px;">
+      <div class="shortcuts-dialog-header">
+        <div class="shortcuts-dialog-title-wrap">
+          <span style="font-size: 1.3rem;" aria-hidden="true">🎙️</span>
+          <h3 class="modal-title" style="margin: 0;">Choose Language</h3>
+        </div>
+        <button type="button" id="voice-lang-close-btn" class="calendar-close-btn" aria-label="Close language selector">&times;</button>
+      </div>
+      <p class="modal-desc" style="margin-bottom: 8px;">Select which language you want to speak:</p>
+
+      <div class="voice-lang-options">
+        <button type="button" id="voice-lang-ta-btn" class="voice-lang-btn">
+          <span>தமிழ் (Tamil)</span>
+          <span class="voice-lang-subtext">ta-IN</span>
+        </button>
+        <button type="button" id="voice-lang-en-btn" class="voice-lang-btn">
+          <span>English</span>
+          <span class="voice-lang-subtext">en-IN / en-US</span>
+        </button>
+      </div>
+
+      <div class="modal-actions" style="margin-top: 14px;">
+        <button type="button" id="voice-lang-cancel-btn" class="btn btn-secondary">Cancel</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Voice Recording Active & Review Modal -->
+  <dialog id="voice-recording-dialog">
+    <div class="modal-box" style="max-width: 480px;">
+      <div class="shortcuts-dialog-header">
+        <div class="shortcuts-dialog-title-wrap">
+          <span id="voice-dialog-status-icon" style="font-size: 1.3rem;" aria-hidden="true">🎙️</span>
+          <h3 id="voice-dialog-title" class="modal-title" style="margin: 0;">Listening…</h3>
+        </div>
+        <button type="button" id="voice-dialog-close-btn" class="calendar-close-btn" aria-label="Cancel recording">&times;</button>
+      </div>
+      <p id="voice-dialog-lang-indicator" class="modal-desc" style="margin-bottom: 12px; font-weight: 600; color: #2563eb;">Language: English</p>
+
+      <div class="voice-live-status-box">
+        <div class="voice-live-indicator">
+          <span class="voice-live-dot" id="voice-live-dot"></span>
+          <span id="voice-live-text">Speak now into your microphone…</span>
+        </div>
+        <div id="voice-live-transcript" class="voice-transcript-preview" contenteditable="true" aria-label="Recognized speech text (editable)" placeholder="Your spoken text will appear here…"></div>
+      </div>
+      <p style="font-size: 0.78rem; color: var(--slate-500); margin: -8px 0 14px 0;">You can click above to manually edit the recognized text at any time.</p>
+
+      <div id="voice-error-banner" class="field-error-text" style="display: none; margin-bottom: 12px;"></div>
+
+      <div class="modal-actions" style="gap: 8px;">
+        <button type="button" id="voice-cancel-btn" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="voice-stop-btn" class="btn btn-secondary" style="border-color: #ef4444; color: #ef4444;">Stop</button>
+        <button type="button" id="voice-proceed-btn" class="btn btn-primary" disabled>Review & Apply</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Voice Action Selection (Add, Replace, Edit) for Existing Slots -->
+  <dialog id="voice-action-dialog">
+    <div class="modal-box" style="max-width: 500px;">
+      <div class="shortcuts-dialog-header">
+        <div class="shortcuts-dialog-title-wrap">
+          <span style="font-size: 1.3rem;" aria-hidden="true">⚡</span>
+          <h3 class="modal-title" style="margin: 0;">Update Existing Task</h3>
+        </div>
+        <button type="button" id="voice-action-close-btn" class="calendar-close-btn" aria-label="Close action menu">&times;</button>
+      </div>
+      <p class="modal-desc" style="margin-bottom: 12px;">This slot already has a task. How would you like to apply your dictated text?</p>
+
+      <div class="voice-preview-comparison">
+        <div class="voice-comparison-label">Existing Task:</div>
+        <div id="voice-existing-task-display" class="voice-comparison-val"></div>
+        <div class="voice-comparison-label">Dictated Text:</div>
+        <div id="voice-dictated-task-display" class="voice-comparison-val" style="color: #2563eb; font-weight: 600;"></div>
+      </div>
+
+      <div class="voice-action-choice-grid">
+        <button type="button" id="voice-choice-add-btn" class="voice-choice-card">
+          <span class="voice-choice-icon" aria-hidden="true">➕</span>
+          <div>
+            <div class="voice-choice-title">A. Add</div>
+            <p class="voice-choice-desc">Append newly dictated text to the existing task without overwriting previous information.</p>
+          </div>
+        </button>
+
+        <button type="button" id="voice-choice-replace-btn" class="voice-choice-card">
+          <span class="voice-choice-icon" aria-hidden="true">🔄</span>
+          <div>
+            <div class="voice-choice-title">B. Replace</div>
+            <p class="voice-choice-desc">Replace the existing task with your newly dictated text (requires confirmation).</p>
+          </div>
+        </button>
+
+        <button type="button" id="voice-choice-edit-btn" class="voice-choice-card">
+          <span class="voice-choice-icon" aria-hidden="true">✏️</span>
+          <div>
+            <div class="voice-choice-title">C. Edit</div>
+            <p class="voice-choice-desc">Modify specific details with preview and confirmation before saving.</p>
+          </div>
+        </button>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="voice-action-cancel-btn" class="btn btn-secondary">Cancel</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Voice Add Preview & Confirmation Modal -->
+  <dialog id="voice-add-preview-dialog">
+    <div class="modal-box" style="max-width: 480px;">
+      <h3 class="modal-title">Review Combined Task</h3>
+      <p class="modal-desc">Review your combined task below before saving. Your original task is kept intact.</p>
+
+      <div class="voice-preview-comparison">
+        <div class="voice-comparison-label">Original Task (Preserved):</div>
+        <div id="voice-add-original-preview" class="voice-comparison-val"></div>
+        <div class="voice-comparison-label">Newly Dictated Text:</div>
+        <div id="voice-add-dictated-preview" class="voice-comparison-val" style="color: #2563eb; font-weight: 600;"></div>
+      </div>
+
+      <div class="form-group" style="margin: 14px 0;">
+        <label for="voice-add-combined-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Combined Task (To be saved):</label>
+        <textarea id="voice-add-combined-input" class="textarea-box" rows="3" style="min-height: 70px;"></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="voice-add-cancel-btn" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="voice-add-confirm-btn" class="btn btn-primary">Save Combined Task</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Voice New Task Confirmation Modal (For Empty Slot or Dictated New Task) -->
+  <dialog id="voice-new-slot-confirm-dialog">
+    <div class="modal-box" style="max-width: 480px;">
+      <div class="shortcuts-dialog-header">
+        <div class="shortcuts-dialog-title-wrap">
+          <span style="font-size: 1.3rem;" aria-hidden="true">✨</span>
+          <h3 class="modal-title" style="margin: 0;">Confirm New Voice Task</h3>
+        </div>
+        <button type="button" id="voice-new-slot-close-btn" class="calendar-close-btn" aria-label="Close dialog">&times;</button>
+      </div>
+      <p class="modal-desc" style="margin-bottom: 12px;">Review the recognized task and Finished By time before adding to this slot:</p>
+
+      <div class="voice-preview-comparison" style="margin-bottom: 14px;">
+        <div class="voice-comparison-label">Dictated Command:</div>
+        <div id="voice-new-spoken-command" class="voice-comparison-val" style="font-style: italic; color: #64748b;"></div>
+      </div>
+
+      <div class="form-group" style="margin-bottom: 12px;">
+        <label for="voice-new-task-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Task Description:</label>
+        <textarea id="voice-new-task-input" class="textarea-box" rows="2" style="min-height: 60px; width: 100%; box-sizing: border-box;"></textarea>
+      </div>
+
+      <div class="form-group" style="margin-bottom: 14px;">
+        <label for="voice-new-finish-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Finished By Time:</label>
+        <input type="text" id="voice-new-finish-input" class="time-input" placeholder="e.g. 11:30 AM (optional)" style="width: 100%; box-sizing: border-box;" />
+      </div>
+
+      <div id="voice-new-error-banner" class="field-error-text" style="display: none; margin-bottom: 12px;"></div>
+
+      <div class="modal-actions">
+        <button type="button" id="voice-new-slot-cancel-btn" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="voice-new-slot-confirm-btn" class="btn btn-primary">Add Task</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Voice Replace Slot Selection Modal -->
+  <dialog id="voice-replace-select-dialog">
+    <div class="modal-box" style="max-width: 480px;">
+      <div class="shortcuts-dialog-header">
+        <div class="shortcuts-dialog-title-wrap">
+          <span style="font-size: 1.3rem;" aria-hidden="true">🔄</span>
+          <h3 class="modal-title" style="margin: 0;">Which time slot do you want to replace?</h3>
+        </div>
+        <button type="button" id="voice-replace-select-close-btn" class="calendar-close-btn" aria-label="Close dialog">&times;</button>
+      </div>
+      <p class="modal-desc" style="margin-bottom: 8px;">Select the exact time slot you wish to replace with your new voice task:</p>
+
+      <div class="voice-preview-comparison" style="margin-top: 6px; margin-bottom: 12px;">
+        <div class="voice-comparison-label">New Voice Input:</div>
+        <div id="voice-replace-select-dictated" class="voice-comparison-val" style="color: #2563eb; font-weight: 700;"></div>
+      </div>
+
+      <div id="voice-slot-picker-container" class="voice-slot-picker-list" role="region" aria-label="Available Time Slots">
+        <!-- Dynamically rendered buttons for each slot -->
+      </div>
+
+      <div class="modal-actions" style="margin-top: 14px;">
+        <button type="button" id="voice-replace-select-cancel-btn" class="btn btn-secondary">Cancel</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Voice Replace Confirmation / What to do with Old Task Modal -->
+  <dialog id="voice-replace-confirm-dialog">
+    <div class="modal-box" style="max-width: 480px;">
+      <div class="shortcuts-dialog-header">
+        <div class="shortcuts-dialog-title-wrap">
+          <span style="font-size: 1.3rem;" aria-hidden="true">🔄</span>
+          <h3 class="modal-title" style="margin: 0;">What would you like to do with the existing task?</h3>
+        </div>
+        <button type="button" id="voice-replace-confirm-close-btn" class="calendar-close-btn" aria-label="Close dialog">&times;</button>
+      </div>
+      <p class="modal-desc" style="margin-bottom: 12px;">Your existing task will not be lost. Choose how to handle it:</p>
+
+      <div class="voice-preview-comparison">
+        <div class="voice-comparison-label">Selected Time Slot:</div>
+        <div id="voice-replace-slot-title" class="voice-comparison-val" style="font-weight: 700; color: #2563eb;"></div>
+        <div class="voice-comparison-label">Existing Task (Old):</div>
+        <div id="voice-replace-existing-preview" class="voice-comparison-val" style="color: #b91c1c; font-weight: 600;"></div>
+        <div class="voice-comparison-label">New Replacement Task:</div>
+        <div id="voice-replace-new-preview" class="voice-comparison-val" style="color: #16a34a; font-weight: 700;"></div>
+        <div class="voice-comparison-label" id="voice-replace-new-finish-label" style="display: none;">New Finished By Time:</div>
+        <div id="voice-replace-new-finish-preview" class="voice-comparison-val" style="color: #2563eb; font-weight: 700; display: none;"></div>
+      </div>
+
+      <div class="voice-action-choice-grid">
+        <button type="button" id="voice-replace-opt-move-btn" class="voice-choice-card">
+          <span class="voice-choice-icon" aria-hidden="true">📦</span>
+          <div>
+            <div class="voice-choice-title">Move Old Task to Another Time Slot</div>
+            <p class="voice-choice-desc">Select a free time slot, combine with an existing slot, or extend your day.</p>
+          </div>
+        </button>
+
+        <button type="button" id="voice-replace-opt-later-btn" class="voice-choice-card">
+          <span class="voice-choice-icon" aria-hidden="true">⏳</span>
+          <div>
+            <div class="voice-choice-title">Keep Old Task (Original Time / Later)</div>
+            <p class="voice-choice-desc">Keep the old task in its original time or preserve it to decide timing later.</p>
+          </div>
+        </button>
+
+        <button type="button" id="voice-replace-opt-cancel-task-btn" class="voice-choice-card">
+          <span class="voice-choice-icon" aria-hidden="true">🚫</span>
+          <div>
+            <div class="voice-choice-title">Cancel Old Task</div>
+            <p class="voice-choice-desc">Mark the old task as Cancelled while adding the new task to the slot.</p>
+          </div>
+        </button>
+
+        <button type="button" id="voice-replace-opt-delete-btn" class="voice-choice-card" style="border-color: #fca5a5;">
+          <span class="voice-choice-icon" aria-hidden="true">🗑️</span>
+          <div>
+            <div class="voice-choice-title" style="color: #b91c1c;">Delete the Old Task</div>
+            <p class="voice-choice-desc">Permanently remove the old task (requires confirmation).</p>
+          </div>
+        </button>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="voice-replace-cancel-btn" class="btn btn-secondary">Cancel</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Move Old Task Destination Selection Modal -->
+  <dialog id="voice-move-select-dialog">
+    <div class="modal-box" style="max-width: 500px;">
+      <div class="shortcuts-dialog-header">
+        <div class="shortcuts-dialog-title-wrap">
+          <span style="font-size: 1.3rem;" aria-hidden="true">📦</span>
+          <h3 class="modal-title" style="margin: 0;">Move Existing Task</h3>
+        </div>
+        <button type="button" id="voice-move-close-btn" class="calendar-close-btn" aria-label="Close dialog">&times;</button>
+      </div>
+      <p class="modal-desc" style="margin-bottom: 8px;">Select where to move this existing task:</p>
+
+      <div class="voice-preview-comparison" style="margin: 8px 0 12px 0;">
+        <div class="voice-comparison-label">Task being moved:</div>
+        <div id="voice-move-task-preview" class="voice-comparison-val" style="color: #b91c1c; font-weight: 600;"></div>
+      </div>
+
+      <div id="voice-move-slot-list" class="voice-slot-picker-list" role="region" aria-label="Available Destination Slots">
+        <!-- Dynamically rendered free & occupied slot buttons -->
+      </div>
+
+      <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--slate-200); display: flex; flex-direction: column; gap: 8px;">
+        <button type="button" id="voice-move-extend-day-btn" class="btn btn-secondary" style="width: 100%; justify-content: center; font-weight: 600;">
+          ➕ Extend Day & Create New Time Slot for Old Task
+        </button>
+      </div>
+
+      <div class="modal-actions" style="margin-top: 14px;">
+        <button type="button" id="voice-move-cancel-btn" class="btn btn-secondary">Cancel</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Move Combine Confirmation Modal (When Occupied Slot is Selected) -->
+  <dialog id="voice-move-combine-dialog">
+    <div class="modal-box" style="max-width: 460px;">
+      <h3 class="modal-title">Combine with Existing Work?</h3>
+      <p class="modal-desc">This destination slot already has a task. Would you like to add the moved task along with the existing work?</p>
+
+      <div class="voice-preview-comparison">
+        <div class="voice-comparison-label">Target Slot Timing:</div>
+        <div id="voice-combine-slot-time" class="voice-comparison-val" style="font-weight: 700; color: #2563eb;"></div>
+        <div class="voice-comparison-label">Target Slot Existing Task:</div>
+        <div id="voice-combine-existing-task" class="voice-comparison-val"></div>
+        <div class="voice-comparison-label">Moved Old Task to Add:</div>
+        <div id="voice-combine-moved-task" class="voice-comparison-val" style="color: #b91c1c; font-weight: 600;"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="voice-combine-cancel-btn" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="voice-combine-confirm-btn" class="btn btn-primary">Add Along with Work</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Delete Old Task Confirmation Modal -->
+  <dialog id="voice-delete-confirm-dialog">
+    <div class="modal-box" style="max-width: 440px;">
+      <h3 class="modal-title" style="color: #b91c1c;">Are you sure you want to delete this existing task?</h3>
+      <p class="modal-desc">This action will delete the existing task and replace the slot with your new voice task.</p>
+
+      <div class="voice-preview-comparison">
+        <div class="voice-comparison-label">Task to be deleted:</div>
+        <div id="voice-delete-task-preview" class="voice-comparison-val" style="text-decoration: line-through; color: #ef4444; font-weight: 600;"></div>
+        <div class="voice-comparison-label">New Task taking this slot:</div>
+        <div id="voice-delete-new-task-preview" class="voice-comparison-val" style="color: #16a34a; font-weight: 700;"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="voice-delete-cancel-btn" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="voice-delete-confirm-btn" class="btn" style="background: #ef4444; color: #ffffff;">Confirm Delete</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Voice Edit Preview & Confirmation Modal -->
+  <dialog id="voice-edit-preview-dialog">
+    <div class="modal-box" style="max-width: 480px;">
+      <h3 class="modal-title">Edit Newly Added Text</h3>
+      <p class="modal-desc">Modify only the newly added voice text. Your original task remains preserved unchanged.</p>
+
+      <div class="voice-preview-comparison">
+        <div class="voice-comparison-label">Original Task (Preserved Unchanged):</div>
+        <div id="voice-edit-original-preview" class="voice-comparison-val"></div>
+      </div>
+
+      <div class="form-group" style="margin: 14px 0;">
+        <label for="voice-edit-dictated-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Newly Added Voice Text (Editable):</label>
+        <textarea id="voice-edit-dictated-input" class="textarea-box" rows="2" style="min-height: 60px;"></textarea>
+      </div>
+
+      <div class="voice-preview-comparison" style="margin-top: 10px;">
+        <div class="voice-comparison-label">Final Task Preview:</div>
+        <div id="voice-edit-final-preview" class="voice-comparison-val" style="font-weight: 700; color: #0f172a;"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="voice-edit-cancel-btn" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="voice-edit-confirm-btn" class="btn btn-primary">Save Changes</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Voice Time Recognition Review & Confirmation Modal -->
+  <dialog id="voice-time-review-dialog">
+    <div class="modal-box" style="max-width: 480px;">
+      <div class="shortcuts-dialog-header">
+        <div class="shortcuts-dialog-title-wrap">
+          <span style="font-size: 1.3rem;" aria-hidden="true">⏰</span>
+          <h3 class="modal-title" style="margin: 0;">Voice Time Recognition</h3>
+        </div>
+        <button type="button" id="voice-time-review-close-btn" class="calendar-close-btn" aria-label="Close dialog">&times;</button>
+      </div>
+      <p class="modal-desc" style="margin-bottom: 12px;">Review your recognized Starting Time and Ending Time before applying:</p>
+
+      <div class="voice-preview-comparison" style="margin-bottom: 14px;">
+        <div class="voice-comparison-label">You Said:</div>
+        <div id="voice-time-spoken-text" class="voice-comparison-val" style="font-style: italic; color: #64748b;"></div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
+        <div>
+          <label for="voice-time-start-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Starting Time:</label>
+          <input type="text" id="voice-time-start-input" class="time-input" placeholder="e.g. 9:00 AM" style="width: 100%; box-sizing: border-box;" />
+        </div>
+        <div>
+          <label for="voice-time-end-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Ending Time:</label>
+          <input type="text" id="voice-time-end-input" class="time-input" placeholder="e.g. 6:00 PM" style="width: 100%; box-sizing: border-box;" />
+        </div>
+      </div>
+
+      <div id="voice-time-error-banner" class="field-error-text" style="display: none; margin-bottom: 12px;"></div>
+
+      <div class="modal-actions">
+        <button type="button" id="voice-time-cancel-btn" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="voice-time-retry-btn" class="btn btn-secondary">Repeat / Retry</button>
+        <button type="button" id="voice-time-confirm-btn" class="btn btn-primary">Apply Times</button>
       </div>
     </div>
   </dialog>
