@@ -2681,6 +2681,7 @@
     if (todayProgressTimer) clearInterval(todayProgressTimer);
     todayProgressTimer = setInterval(() => {
       checkDateRollover();
+      checkInAppReminders();
       // If home view is active, update in place
       if (views.home && views.home.classList.contains('active')) {
         renderTodayWorkProgressInPlace();
@@ -2696,6 +2697,7 @@
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       checkDateRollover();
+      checkInAppReminders();
       if (views.home && views.home.classList.contains('active')) {
         renderTodayWorkProgressInPlace();
         updateHomeUnfinishedBanner();
@@ -3085,96 +3087,108 @@
     const dayData = getCurrentDayData();
     const settingsChanged = dayData && (dayData.startMinutes !== startMins || dayData.endMinutes !== endMins);
 
-    // Check for conflicting saved slots in Upcoming Schedule when new starting time is later than saved slot start
-    // or overlaps/affects existing saved work
-    if (dayData && Array.isArray(dayData.slots)) {
-      const conflictingSlots = dayData.slots.filter(s => {
-        if (isSlotEmpty(s)) return false;
-        if (s.status === "CANCELLED") return false;
-        if (typeof s.start !== "number") return false;
-        // Conflicting condition: new starting time is later than the slot start, or new start falls inside the slot
-        if (startMins > s.start) return true;
-        return false;
-      });
-
-      if (conflictingSlots.length > 0) {
-        const firstConf = conflictingSlots[0];
-        const cStart = formatMinutesTo12Hour(firstConf.start);
-        const cEnd = (typeof firstConf.end === "number") ? formatMinutesTo12Hour(firstConf.end) : formatMinutesTo12Hour(dayData.endMinutes);
-        
-        conflictConfirmMessage.textContent = `You have already saved a work schedule from ${cStart} to ${cEnd}. Your newly selected starting time is later than your previously saved work time. Do you want to keep this existing work or cancel it and continue with the new time?`;
-        
-        pendingConflictData = {
-          startMinutes: startMins,
-          endMinutes: endMins,
-          conflictingSlots: conflictingSlots,
-        };
-        
-        conflictConfirmDialog.showModal();
-        return;
-      }
-    }
-
-    const hasSlotsOutside = Boolean(
-      settingsChanged &&
-      dayData &&
-      Array.isArray(dayData.slots) &&
-      dayData.slots.some(s => {
-        if (isSlotEmpty(s)) return false;
-        return (typeof s.start === "number" && s.start < startMins) || (typeof s.end === "number" && s.end > endMins);
-      })
-    );
-
-    if (hasSlotsOutside) {
-      unconfirmedSettingsChange = {
+    // Apply new Starting Time and Ending Time while preserving all existing tasks
+    state.lastTimes = { startMinutes: startMins, endMinutes: endMins };
+    if (!state.days[selectedDateKey]) {
+      state.days[selectedDateKey] = {
         startMinutes: startMins,
         endMinutes: endMins,
+        slots: [
+          {
+            id: "slot-1",
+            start: startMins,
+            end: null,
+            taskText: "",
+            text: "",
+            status: "NONE",
+            markedAt: null,
+          },
+        ],
       };
-      settingsConfirmDialog.showModal();
     } else {
-      state.lastTimes = { startMinutes: startMins, endMinutes: endMins };
-      if (!state.days[selectedDateKey]) {
-        state.days[selectedDateKey] = {
-          startMinutes: startMins,
-          endMinutes: endMins,
-          slots: [
-            {
-              id: "slot-1",
-              start: startMins,
-              end: null,
-              taskText: "",
-              status: "NONE",
-              markedAt: null,
-            },
-          ],
-        };
+      state.days[selectedDateKey].startMinutes = startMins;
+      state.days[selectedDateKey].endMinutes = endMins;
+
+      // Filter and preserve all existing valid tasks
+      const existingSlots = state.days[selectedDateKey].slots || [];
+      const validSlots = existingSlots.filter(s => !isSlotEmpty(s));
+
+      if (validSlots.length === 0) {
+        // No saved tasks exist yet: create first empty slot starting at new start time
+        state.days[selectedDateKey].slots = [
+          {
+            id: "slot-1",
+            start: startMins,
+            end: null,
+            taskText: "",
+            text: "",
+            status: "NONE",
+            markedAt: null,
+          },
+        ];
       } else {
-        state.days[selectedDateKey].startMinutes = startMins;
-        state.days[selectedDateKey].endMinutes = endMins;
-        if (!state.days[selectedDateKey].slots || state.days[selectedDateKey].slots.length === 0) {
-          state.days[selectedDateKey].slots = [
-            {
-              id: "slot-1",
-              start: startMins,
-              end: null,
-              taskText: "",
-              status: "NONE",
-              markedAt: null,
-            },
-          ];
+        // Previously saved tasks exist: PRESERVE ALL OF THEM exactly with original timings & status
+        const preservedSlots = validSlots.map(s => ({
+          ...s,
+          start: typeof s.start === "number" ? s.start : null,
+          end: typeof s.end === "number" ? s.end : null,
+          taskText: s.taskText || s.text || "",
+          text: s.taskText || s.text || "",
+          status: s.status || "NONE",
+          markedAt: s.markedAt || null,
+        }));
+
+        // Sort existing preserved tasks chronologically
+        preservedSlots.sort((a, b) => {
+          const aStart = typeof a.start === "number" ? a.start : 0;
+          const bStart = typeof b.start === "number" ? b.start : 0;
+          return aStart - bStart;
+        });
+
+        // Determine if an open slot is needed at the new start timing
+        const hasSlotAtNewStart = preservedSlots.some(s => s.start === startMins);
+        if (!hasSlotAtNewStart) {
+          // Add a new slot based on the newly selected timing so the user can plan from it
+          preservedSlots.push({
+            id: `slot-${preservedSlots.length + 1}`,
+            start: startMins,
+            end: null,
+            taskText: "",
+            text: "",
+            status: "NONE",
+            markedAt: null,
+          });
+          preservedSlots.sort((a, b) => {
+            const aStart = typeof a.start === "number" ? a.start : 0;
+            const bStart = typeof b.start === "number" ? b.start : 0;
+            return aStart - bStart;
+          });
         }
+
+        // Re-assign stable IDs
+        preservedSlots.forEach((s, idx) => {
+          s.id = `slot-${idx + 1}`;
+        });
+
+        state.days[selectedDateKey].slots = preservedSlots;
       }
-      saveStorage(selectedDateKey);
-      // Navigate to the first unfinished slot, or the first slot if all or none are filled
-      const existingDay = state.days[selectedDateKey];
-      if (existingDay && Array.isArray(existingDay.slots) && existingDay.slots.length > 0) {
-        currentSlotIndex = getFirstUnfinishedSlotIndex(existingDay);
-      } else {
-        currentSlotIndex = 0;
-      }
-      renderSlotPage();
-      switchView('slot');
     }
+    saveStorage(selectedDateKey);
+
+    // Navigate to the first unfinished slot, or slot at new start time
+    const existingDay = state.days[selectedDateKey];
+    if (existingDay && Array.isArray(existingDay.slots) && existingDay.slots.length > 0) {
+      const idxAtNewStart = existingDay.slots.findIndex(s => s.start === startMins && isSlotEmpty(s));
+      if (idxAtNewStart !== -1) {
+        currentSlotIndex = idxAtNewStart;
+      } else {
+        currentSlotIndex = getFirstUnfinishedSlotIndex(existingDay);
+      }
+    } else {
+      currentSlotIndex = 0;
+    }
+    renderSlotPage();
+    switchView('slot');
   });
 
   // Conflict confirmation buttons logic
@@ -3292,14 +3306,17 @@
     const selectedObj = parseLocalDateKey(selectedDateKey);
     slotDateDisplay.textContent = formatFullDisplayDate(selectedObj);
 
-    // Start time is automatic: Slot 1 starts at dayData.startMinutes, subsequent slots start at previous slot end
-    const expectedStart = getExpectedSlotStart(dayData, currentSlotIndex);
-    slot.start = expectedStart;
+    // Start time logic: If this slot already has a preserved start time, maintain it.
+    // Otherwise, compute expectedStart: Slot 1 starts at dayData.startMinutes, subsequent slots start at previous slot end.
+    let effectiveStart = (typeof slot.start === "number" && !isNaN(slot.start)) ? slot.start : null;
+    if (effectiveStart === null) {
+      effectiveStart = getExpectedSlotStart(dayData, currentSlotIndex);
+      slot.start = effectiveStart;
+    }
     if (slotLegacyNotice) {
       slotLegacyNotice.style.display = "none";
     }
 
-    const effectiveStart = expectedStart;
     const startStr = formatMinutesTo12Hour(effectiveStart);
     if (slotStartDisplay) {
       slotStartDisplay.textContent = startStr;
@@ -3308,7 +3325,7 @@
 
     if (slotStartHint) {
       if (currentSlotIndex === 0) {
-        slotStartHint.textContent = "Your day starts at this time.";
+        slotStartHint.textContent = `Starts at ${startStr}.`;
       } else {
         slotStartHint.textContent = `Starts when Slot ${currentSlotIndex} ends.`;
       }
@@ -4711,6 +4728,1760 @@
     });
   }
 
+  // =========================================================================
+  // SMART VOICE-TO-TEXT & VOICE-BASED TASK EDITING (STEP 1)
+  // =========================================================================
+  const slotVoiceMicBtn = document.getElementById('slot-voice-mic-btn');
+  const summaryEditVoiceMicBtn = document.getElementById('summary-edit-voice-mic-btn');
+
+  const voiceLangDialog = document.getElementById('voice-lang-dialog');
+  const voiceLangCloseBtn = document.getElementById('voice-lang-close-btn');
+  const voiceLangCancelBtn = document.getElementById('voice-lang-cancel-btn');
+  const voiceLangTaBtn = document.getElementById('voice-lang-ta-btn');
+  const voiceLangEnBtn = document.getElementById('voice-lang-en-btn');
+
+  const voiceRecordingDialog = document.getElementById('voice-recording-dialog');
+  const voiceDialogCloseBtn = document.getElementById('voice-dialog-close-btn');
+  const voiceCancelBtn = document.getElementById('voice-cancel-btn');
+  const voiceStopBtn = document.getElementById('voice-stop-btn');
+  const voiceProceedBtn = document.getElementById('voice-proceed-btn');
+  const voiceDialogTitle = document.getElementById('voice-dialog-title');
+  const voiceDialogStatusIcon = document.getElementById('voice-dialog-status-icon');
+  const voiceDialogLangIndicator = document.getElementById('voice-dialog-lang-indicator');
+  const voiceLiveDot = document.getElementById('voice-live-dot');
+  const voiceLiveText = document.getElementById('voice-live-text');
+  const voiceLiveTranscript = document.getElementById('voice-live-transcript');
+  const voiceErrorBanner = document.getElementById('voice-error-banner');
+
+  const voiceActionDialog = document.getElementById('voice-action-dialog');
+  const voiceActionCloseBtn = document.getElementById('voice-action-close-btn');
+  const voiceActionCancelBtn = document.getElementById('voice-action-cancel-btn');
+  const voiceExistingTaskDisplay = document.getElementById('voice-existing-task-display');
+  const voiceDictatedTaskDisplay = document.getElementById('voice-dictated-task-display');
+  const voiceChoiceAddBtn = document.getElementById('voice-choice-add-btn');
+  const voiceChoiceReplaceBtn = document.getElementById('voice-choice-replace-btn');
+  const voiceChoiceEditBtn = document.getElementById('voice-choice-edit-btn');
+
+  const voiceReplaceConfirmDialog = document.getElementById('voice-replace-confirm-dialog');
+  const voiceReplaceConfirmCloseBtn = document.getElementById('voice-replace-confirm-close-btn');
+  const voiceReplaceCancelBtn = document.getElementById('voice-replace-cancel-btn');
+  const voiceReplaceSlotTitle = document.getElementById('voice-replace-slot-title');
+  const voiceReplaceExistingPreview = document.getElementById('voice-replace-existing-preview');
+  const voiceReplaceNewPreview = document.getElementById('voice-replace-new-preview');
+  const voiceReplaceOptMoveBtn = document.getElementById('voice-replace-opt-move-btn');
+  const voiceReplaceOptLaterBtn = document.getElementById('voice-replace-opt-later-btn');
+  const voiceReplaceOptDeleteBtn = document.getElementById('voice-replace-opt-delete-btn');
+
+  const voiceMoveSelectDialog = document.getElementById('voice-move-select-dialog');
+  const voiceMoveCloseBtn = document.getElementById('voice-move-close-btn');
+  const voiceMoveCancelBtn = document.getElementById('voice-move-cancel-btn');
+  const voiceMoveTaskPreview = document.getElementById('voice-move-task-preview');
+  const voiceMoveSlotList = document.getElementById('voice-move-slot-list');
+  const voiceMoveExtendDayBtn = document.getElementById('voice-move-extend-day-btn');
+
+  const voiceMoveCombineDialog = document.getElementById('voice-move-combine-dialog');
+  const voiceCombineCancelBtn = document.getElementById('voice-combine-cancel-btn');
+  const voiceCombineConfirmBtn = document.getElementById('voice-combine-confirm-btn');
+  const voiceCombineSlotTime = document.getElementById('voice-combine-slot-time');
+  const voiceCombineExistingTask = document.getElementById('voice-combine-existing-task');
+  const voiceCombineMovedTask = document.getElementById('voice-combine-moved-task');
+
+  const voiceDeleteConfirmDialog = document.getElementById('voice-delete-confirm-dialog');
+  const voiceDeleteCancelBtn = document.getElementById('voice-delete-cancel-btn');
+  const voiceDeleteConfirmBtn = document.getElementById('voice-delete-confirm-btn');
+  const voiceDeleteTaskPreview = document.getElementById('voice-delete-task-preview');
+  const voiceDeleteNewTaskPreview = document.getElementById('voice-delete-new-task-preview');
+
+  const voiceAddPreviewDialog = document.getElementById('voice-add-preview-dialog');
+  const voiceAddOriginalPreview = document.getElementById('voice-add-original-preview');
+  const voiceAddDictatedPreview = document.getElementById('voice-add-dictated-preview');
+  const voiceAddCombinedInput = document.getElementById('voice-add-combined-input');
+  const voiceAddCancelBtn = document.getElementById('voice-add-cancel-btn');
+  const voiceAddConfirmBtn = document.getElementById('voice-add-confirm-btn');
+
+  // Native Dialog: Voice New Slot Confirmation Modal
+  const voiceNewSlotConfirmDialog = document.getElementById('voice-new-slot-confirm-dialog');
+  const voiceNewSlotCloseBtn = document.getElementById('voice-new-slot-close-btn');
+  const voiceNewSpokenCommand = document.getElementById('voice-new-spoken-command');
+  const voiceNewTaskInput = document.getElementById('voice-new-task-input');
+  const voiceNewFinishInput = document.getElementById('voice-new-finish-input');
+  const voiceNewErrorBanner = document.getElementById('voice-new-error-banner');
+  const voiceNewSlotCancelBtn = document.getElementById('voice-new-slot-cancel-btn');
+  const voiceNewSlotConfirmBtn = document.getElementById('voice-new-slot-confirm-btn');
+
+  // Cancel Old Task Button in Replace Confirm Modal
+  const voiceReplaceOptCancelTaskBtn = document.getElementById('voice-replace-opt-cancel-task-btn');
+  const voiceReplaceNewFinishLabel = document.getElementById('voice-replace-new-finish-label');
+  const voiceReplaceNewFinishPreview = document.getElementById('voice-replace-new-finish-preview');
+
+  const voiceReplaceSelectDialog = document.getElementById('voice-replace-select-dialog');
+  const voiceReplaceSelectCloseBtn = document.getElementById('voice-replace-select-close-btn');
+  const voiceReplaceSelectCancelBtn = document.getElementById('voice-replace-select-cancel-btn');
+  const voiceReplaceSelectDictated = document.getElementById('voice-replace-select-dictated');
+  const voiceSlotPickerContainer = document.getElementById('voice-slot-picker-container');
+
+  const voiceEditPreviewDialog = document.getElementById('voice-edit-preview-dialog');
+  const voiceEditOriginalPreview = document.getElementById('voice-edit-original-preview');
+  const voiceEditDictatedInput = document.getElementById('voice-edit-dictated-input');
+  const voiceEditFinalPreview = document.getElementById('voice-edit-final-preview');
+  const voiceEditCancelBtn = document.getElementById('voice-edit-cancel-btn');
+  const voiceEditConfirmBtn = document.getElementById('voice-edit-confirm-btn');
+
+  const btnDateTimeVoiceMic = document.getElementById('btn-date-time-voice-mic');
+  const voiceTimeReviewDialog = document.getElementById('voice-time-review-dialog');
+  const voiceTimeReviewCloseBtn = document.getElementById('voice-time-review-close-btn');
+  const voiceTimeSpokenText = document.getElementById('voice-time-spoken-text');
+  const voiceTimeStartInput = document.getElementById('voice-time-start-input');
+  const voiceTimeEndInput = document.getElementById('voice-time-end-input');
+  const voiceTimeErrorBanner = document.getElementById('voice-time-error-banner');
+  const voiceTimeCancelBtn = document.getElementById('voice-time-cancel-btn');
+  const voiceTimeRetryBtn = document.getElementById('voice-time-retry-btn');
+  const voiceTimeConfirmBtn = document.getElementById('voice-time-confirm-btn');
+
+  // Voice State Management
+  let activeVoiceTarget = null; // 'slot', 'summaryEdit', or 'dateTime'
+  let activeSpeechRecognition = null;
+  let voiceRecognitionActive = false;
+  let voiceRecognizedText = '';
+  let voiceInterimText = '';
+  let selectedVoiceLang = 'en-US'; // 'en-US' or 'ta-IN'
+
+  const SpeechRecognitionClass = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+
+  function isVoiceRecognitionSupported() {
+    return Boolean(SpeechRecognitionClass);
+  }
+
+  function openVoiceLangDialog(target) {
+    activeVoiceTarget = target;
+    if (!isVoiceRecognitionSupported()) {
+      alert('Voice Recognition is not supported in this browser. Please use Google Chrome, Edge, or a browser with Web Speech API support to dictate tasks.');
+      return;
+    }
+    if (voiceLangDialog) {
+      if (typeof voiceLangDialog.showModal === 'function') {
+        voiceLangDialog.showModal();
+      } else {
+        voiceLangDialog.setAttribute('open', '');
+      }
+    }
+  }
+
+  function closeVoiceLangDialog() {
+    if (voiceLangDialog) {
+      if (typeof voiceLangDialog.close === 'function') {
+        voiceLangDialog.close();
+      } else {
+        voiceLangDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  function openVoiceRecordingDialog() {
+    if (voiceRecordingDialog) {
+      if (typeof voiceRecordingDialog.showModal === 'function') {
+        voiceRecordingDialog.showModal();
+      } else {
+        voiceRecordingDialog.setAttribute('open', '');
+      }
+    }
+  }
+
+  function closeVoiceRecordingDialog() {
+    stopVoiceRecognition();
+    if (voiceRecordingDialog) {
+      if (typeof voiceRecordingDialog.close === 'function') {
+        voiceRecordingDialog.close();
+      } else {
+        voiceRecordingDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  function startVoiceRecognition(langCode) {
+    selectedVoiceLang = langCode;
+    closeVoiceLangDialog();
+
+    voiceRecognizedText = '';
+    voiceInterimText = '';
+    if (voiceLiveTranscript) {
+      voiceLiveTranscript.innerText = '';
+    }
+    if (voiceErrorBanner) {
+      voiceErrorBanner.style.display = 'none';
+      voiceErrorBanner.textContent = '';
+    }
+    if (voiceProceedBtn) {
+      voiceProceedBtn.disabled = true;
+    }
+    if (voiceStopBtn) {
+      voiceStopBtn.style.display = 'inline-block';
+    }
+    if (voiceDialogStatusIcon) {
+      voiceDialogStatusIcon.textContent = '🎙️';
+    }
+    if (voiceDialogTitle) {
+      voiceDialogTitle.textContent = 'Listening…';
+    }
+    if (voiceLiveDot) {
+      voiceLiveDot.style.display = 'inline-block';
+    }
+    if (voiceLiveText) {
+      voiceLiveText.textContent = 'Speak now into your microphone…';
+    }
+    if (voiceDialogLangIndicator) {
+      voiceDialogLangIndicator.textContent = langCode.startsWith('ta') ? 'Language: தமிழ் (Tamil)' : 'Language: English';
+    }
+
+    // Set mic button active visual
+    if (activeVoiceTarget === 'slot' && slotVoiceMicBtn) {
+      slotVoiceMicBtn.classList.add('listening');
+    } else if (activeVoiceTarget === 'summaryEdit' && summaryEditVoiceMicBtn) {
+      summaryEditVoiceMicBtn.classList.add('listening');
+    } else if (activeVoiceTarget === 'dateTime' && btnDateTimeVoiceMic) {
+      btnDateTimeVoiceMic.classList.add('listening');
+    }
+
+    openVoiceRecordingDialog();
+
+    try {
+      if (activeSpeechRecognition) {
+        try { activeSpeechRecognition.abort(); } catch (e) {}
+      }
+      activeSpeechRecognition = new SpeechRecognitionClass();
+      activeSpeechRecognition.lang = langCode;
+      activeSpeechRecognition.continuous = true;
+      activeSpeechRecognition.interimResults = true;
+      activeSpeechRecognition.maxAlternatives = 1;
+
+      activeSpeechRecognition.onstart = () => {
+        voiceRecognitionActive = true;
+      };
+
+      activeSpeechRecognition.onresult = (event) => {
+        let interim = '';
+        let finalStr = '';
+        for (let i = 0; i < event.results.length; i++) {
+          const res = event.results[i];
+          if (res.isFinal) {
+            finalStr += res[0].transcript + ' ';
+          } else {
+            interim += res[0].transcript;
+          }
+        }
+        voiceRecognizedText = finalStr.trim();
+        voiceInterimText = interim.trim();
+
+        const displayText = (finalStr + (interim ? ' (' + interim + ')' : '')).trim();
+        if (voiceLiveTranscript) {
+          voiceLiveTranscript.innerText = displayText || '';
+        }
+        if (voiceProceedBtn && (voiceRecognizedText || voiceInterimText || (voiceLiveTranscript && voiceLiveTranscript.innerText.trim()))) {
+          voiceProceedBtn.disabled = false;
+        }
+      };
+
+      activeSpeechRecognition.onerror = (event) => {
+        console.warn('Speech recognition error:', event.error);
+        if (event.error === 'not-allowed') {
+          showVoiceError('Microphone permission was denied. Please allow microphone access in your browser settings to use voice dictation.');
+        } else if (event.error === 'no-speech') {
+          // No speech detected, keep waiting
+        } else {
+          showVoiceError(`Voice recognition error: ${event.error}. You can type manually or try again.`);
+        }
+      };
+
+      activeSpeechRecognition.onend = () => {
+        voiceRecognitionActive = false;
+        if (voiceLiveDot) voiceLiveDot.style.display = 'none';
+        if (voiceDialogStatusIcon) voiceDialogStatusIcon.textContent = '⏹️';
+        if (voiceDialogTitle) voiceDialogTitle.textContent = 'Dictation Finished';
+        if (voiceLiveText) voiceLiveText.textContent = 'Review your recognized text above.';
+        if (voiceStopBtn) voiceStopBtn.style.display = 'none';
+        if (voiceLiveTranscript && voiceLiveTranscript.innerText.trim() && voiceProceedBtn) {
+          voiceProceedBtn.disabled = false;
+        }
+      };
+
+      activeSpeechRecognition.start();
+    } catch (err) {
+      console.error('Failed to start speech recognition:', err);
+      showVoiceError('Could not start microphone. Please check your browser permissions.');
+    }
+  }
+
+  function showVoiceError(msg) {
+    if (voiceErrorBanner) {
+      voiceErrorBanner.textContent = msg;
+      voiceErrorBanner.style.display = 'block';
+    }
+    if (voiceStopBtn) voiceStopBtn.style.display = 'none';
+  }
+
+  function stopVoiceRecognition() {
+    if (activeSpeechRecognition) {
+      try {
+        activeSpeechRecognition.stop();
+      } catch (e) {
+        try { activeSpeechRecognition.abort(); } catch (err) {}
+      }
+      activeSpeechRecognition = null;
+    }
+    voiceRecognitionActive = false;
+    if (slotVoiceMicBtn) slotVoiceMicBtn.classList.remove('listening');
+    if (summaryEditVoiceMicBtn) summaryEditVoiceMicBtn.classList.remove('listening');
+    if (btnDateTimeVoiceMic) btnDateTimeVoiceMic.classList.remove('listening');
+  }
+
+  // Handle Review & Apply after speech is dictated
+  function handleVoiceProceed() {
+    // Get text from editable preview container
+    const finalText = voiceLiveTranscript ? voiceLiveTranscript.innerText.trim() : (voiceRecognizedText || voiceInterimText).trim();
+    if (!finalText) {
+      showVoiceError('Please dictate or type some text first.');
+      return;
+    }
+
+    closeVoiceRecordingDialog();
+
+    // Special flow for Voice Starting and Ending Time (Date Mic)
+    if (activeVoiceTarget === 'dateTime') {
+      handleVoiceTimeProceed(finalText);
+      return;
+    }
+
+    // Parse task description and optional Finished By time from the voice input
+    const parsedVoice = parseVoiceTaskAndFinishTime(finalText);
+    const taskOnly = parsedVoice.taskText || finalText;
+    const finishMins = parsedVoice.finishMinutes;
+    const finishStr = parsedVoice.finishText;
+    const explicitIntent = parsedVoice.intent;
+
+    pendingVoiceFinishMinutes = finishMins;
+    pendingVoiceFinishText = finishStr;
+
+    // Check if target field currently has text
+    let currentFieldText = '';
+    if (activeVoiceTarget === 'slot') {
+      currentFieldText = (slotTaskInput ? slotTaskInput.value : '').trim();
+    } else if (activeVoiceTarget === 'summaryEdit') {
+      currentFieldText = (summaryEditTaskInput ? summaryEditTaskInput.value : '').trim();
+    }
+
+    if (!currentFieldText) {
+      // Empty task: Show confirmation for the new task and recognized Finished By time
+      openVoiceNewSlotConfirmDialog(finalText, taskOnly, finishStr, finishMins);
+    } else {
+      // Existing task present:
+      if (explicitIntent === 'replace') {
+        // User explicitly stated "Replace this with..."
+        pendingVoiceExisting = currentFieldText;
+        pendingVoiceDictated = taskOnly;
+        pendingVoiceTargetDateKey = selectedDateKey;
+        pendingVoiceTargetSlotIndex = currentSlotIndex;
+        selectSlotForReplacement(
+          currentSlotIndex,
+          selectedDateKey,
+          `Slot ${currentSlotIndex + 1}`,
+          currentFieldText
+        );
+      } else if (explicitIntent === 'add') {
+        // User explicitly said "Add a new task..."
+        pendingVoiceExisting = currentFieldText;
+        pendingVoiceDictated = taskOnly;
+        pendingVoiceTargetDateKey = selectedDateKey;
+        pendingVoiceTargetSlotIndex = currentSlotIndex;
+        openVoiceAddPreviewDialog();
+      } else {
+        // Intelligent determination: Show 3 functional actions (A. Add, B. Replace, C. Edit)
+        openVoiceActionDialog(currentFieldText, taskOnly);
+      }
+    }
+  }
+
+  // Native Dialog: Confirm New Voice Task (for empty slot)
+  function openVoiceNewSlotConfirmDialog(rawSpoken, taskText, finishText, finishMinutes) {
+    if (voiceNewSpokenCommand) {
+      voiceNewSpokenCommand.textContent = `"${rawSpoken}"`;
+    }
+    if (voiceNewTaskInput) {
+      voiceNewTaskInput.value = taskText;
+    }
+    if (voiceNewFinishInput) {
+      voiceNewFinishInput.value = finishText || '';
+    }
+    if (voiceNewErrorBanner) {
+      voiceNewErrorBanner.textContent = '';
+      voiceNewErrorBanner.style.display = 'none';
+    }
+
+    if (voiceNewSlotConfirmDialog) {
+      if (typeof voiceNewSlotConfirmDialog.showModal === 'function') {
+        voiceNewSlotConfirmDialog.showModal();
+      } else {
+        voiceNewSlotConfirmDialog.setAttribute('open', '');
+      }
+      if (voiceNewTaskInput) {
+        voiceNewTaskInput.focus();
+      }
+    }
+  }
+
+  function closeVoiceNewSlotConfirmDialog() {
+    if (voiceNewSlotConfirmDialog) {
+      if (typeof voiceNewSlotConfirmDialog.close === 'function') {
+        voiceNewSlotConfirmDialog.close();
+      } else {
+        voiceNewSlotConfirmDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  function confirmVoiceNewSlot() {
+    const finalTask = voiceNewTaskInput ? voiceNewTaskInput.value.trim() : '';
+    const finishVal = voiceNewFinishInput ? voiceNewFinishInput.value.trim() : '';
+
+    if (!finalTask) {
+      if (voiceNewErrorBanner) {
+        voiceNewErrorBanner.textContent = 'Please enter a task description.';
+        voiceNewErrorBanner.style.display = 'block';
+      }
+      return;
+    }
+
+    let parsedFinishMin = null;
+    if (finishVal) {
+      const parsedTime = parseFlexibleTime(finishVal);
+      if (parsedTime.error || parsedTime.minutes === null) {
+        if (voiceNewErrorBanner) {
+          voiceNewErrorBanner.textContent = 'Invalid Finished By time. Use a format like 11:30 AM.';
+          voiceNewErrorBanner.style.display = 'block';
+        }
+        return;
+      }
+      parsedFinishMin = parsedTime.minutes;
+    }
+
+    closeVoiceNewSlotConfirmDialog();
+
+    // 1. Populate task description
+    applyDictatedTextDirectly(finalTask);
+
+    // 2. Populate and validate Finished By time if supplied
+    if (parsedFinishMin !== null) {
+      applySlotFinishMinutes(parsedFinishMin);
+    }
+  }
+
+  function applySlotFinishMinutes(finishMinutes) {
+    if (activeVoiceTarget === 'slot') {
+      const dayData = getCurrentDayData();
+      if (!dayData || !dayData.slots || !dayData.slots[currentSlotIndex]) return;
+
+      const slot = dayData.slots[currentSlotIndex];
+      const slotStart = (typeof slot.start === 'number' && !isNaN(slot.start)) ? slot.start : (dayData.startMinutes || MIN_WORK_TIME);
+      const dayEnd = (typeof dayData.endMinutes === 'number' && !isNaN(dayData.endMinutes)) ? dayData.endMinutes : MAX_WORK_TIME;
+
+      // Snap to nearest 5-minute interval if not already on a multiple of 5
+      let targetMinutes = Math.round(finishMinutes / 5) * 5;
+
+      // Validate rule: minimum 5 minutes after slot start
+      if (targetMinutes < slotStart + 5) {
+        targetMinutes = slotStart + 5;
+      }
+
+      // Check against day end
+      if (targetMinutes > dayEnd) {
+        targetMinutes = dayEnd;
+      }
+
+      // Final validity check: must be strictly greater than slot start
+      if (targetMinutes > slotStart) {
+        slot.end = targetMinutes;
+        if (slotEndSelect) {
+          // Check if option exists in dropdown, else create option
+          let optExists = Array.from(slotEndSelect.options).some(o => o.value === String(targetMinutes));
+          if (!optExists) {
+            const extraOpt = document.createElement('option');
+            extraOpt.value = String(targetMinutes);
+            extraOpt.textContent = formatMinutesTo12Hour(targetMinutes);
+            slotEndSelect.appendChild(extraOpt);
+          }
+          slotEndSelect.value = String(targetMinutes);
+        }
+        updateSlotValidationUI();
+        saveStorage(selectedDateKey);
+      }
+    } else if (activeVoiceTarget === 'summaryEdit') {
+      if (summaryEditEndInput) {
+        summaryEditEndInput.value = formatMinutesTo12Hour(finishMinutes);
+      }
+    }
+  }
+
+  function applyDictatedTextDirectly(text) {
+    if (activeVoiceTarget === 'slot') {
+      if (slotTaskInput) {
+        slotTaskInput.value = text;
+        adjustSlotTaskInputHeight();
+        // Trigger input event to update model and auto-save
+        slotTaskInput.dispatchEvent(new Event('input', { bubbles: true }));
+        slotTaskInput.focus();
+      }
+    } else if (activeVoiceTarget === 'summaryEdit') {
+      if (summaryEditTaskInput) {
+        summaryEditTaskInput.value = text;
+        summaryEditTaskInput.focus();
+      }
+    }
+  }
+
+  // --- 3 Functional Voice-Based Task Editing Actions ---
+  let pendingVoiceExisting = '';
+  let pendingVoiceDictated = '';
+  let pendingVoiceFinishMinutes = null;
+  let pendingVoiceFinishText = null;
+  let pendingVoiceTargetDateKey = null;
+  let pendingVoiceTargetSlotIndex = null;
+  let pendingVoiceSelectedReplaceSlotIndex = null;
+  let pendingVoiceSelectedReplaceDateKey = null;
+
+  function openVoiceActionDialog(existingText, dictatedText) {
+    pendingVoiceExisting = existingText;
+    pendingVoiceDictated = dictatedText;
+
+    if (activeVoiceTarget === 'summaryEdit') {
+      pendingVoiceTargetDateKey = currentEditingDateKey || selectedDateKey;
+      pendingVoiceTargetSlotIndex = currentEditingSlotIndex;
+    } else {
+      pendingVoiceTargetDateKey = selectedDateKey;
+      pendingVoiceTargetSlotIndex = currentSlotIndex;
+    }
+
+    if (voiceExistingTaskDisplay) voiceExistingTaskDisplay.textContent = existingText;
+    if (voiceDictatedTaskDisplay) voiceDictatedTaskDisplay.textContent = dictatedText;
+
+    if (voiceActionDialog) {
+      if (typeof voiceActionDialog.showModal === 'function') {
+        voiceActionDialog.showModal();
+      } else {
+        voiceActionDialog.setAttribute('open', '');
+      }
+    }
+  }
+
+  function closeVoiceActionDialog() {
+    if (voiceActionDialog) {
+      if (typeof voiceActionDialog.close === 'function') {
+        voiceActionDialog.close();
+      } else {
+        voiceActionDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  // --- ACTION A: ADD (Append New Text) ---
+  function openVoiceAddPreviewDialog() {
+    closeVoiceActionDialog();
+
+    // Preserve original text and cleanly append newly dictated text
+    let original = pendingVoiceExisting.trim();
+    let dictated = pendingVoiceDictated.trim();
+    let combined = '';
+
+    if (!original.endsWith('.') && !original.endsWith('!') && !original.endsWith('?') && !original.endsWith(',')) {
+      combined = `${original}. ${dictated}`;
+    } else {
+      combined = `${original} ${dictated}`;
+    }
+
+    if (voiceAddOriginalPreview) voiceAddOriginalPreview.textContent = original;
+    if (voiceAddDictatedPreview) voiceAddDictatedPreview.textContent = dictated;
+    if (voiceAddCombinedInput) {
+      voiceAddCombinedInput.value = combined;
+    }
+
+    if (voiceAddPreviewDialog) {
+      if (typeof voiceAddPreviewDialog.showModal === 'function') {
+        voiceAddPreviewDialog.showModal();
+      } else {
+        voiceAddPreviewDialog.setAttribute('open', '');
+      }
+      if (voiceAddCombinedInput) {
+        voiceAddCombinedInput.focus();
+      }
+    }
+  }
+
+  function closeVoiceAddPreviewDialog() {
+    if (voiceAddPreviewDialog) {
+      if (typeof voiceAddPreviewDialog.close === 'function') {
+        voiceAddPreviewDialog.close();
+      } else {
+        voiceAddPreviewDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  function confirmVoiceActionAdd() {
+    const textToSave = (voiceAddCombinedInput ? voiceAddCombinedInput.value : '').trim();
+    closeVoiceAddPreviewDialog();
+    if (textToSave) {
+      applyDictatedTextDirectly(textToSave);
+      if (pendingVoiceFinishMinutes !== null) {
+        applySlotFinishMinutes(pendingVoiceFinishMinutes);
+      }
+    }
+  }
+
+  // --- ACTION B: REPLACE (Ask Which Time Slot to Replace + Ask What to Do with Old Task) ---
+  let pendingVoiceOldTaskText = '';
+  let pendingVoiceMoveDestinationSlotIndex = null;
+
+  function openVoiceReplaceSelectDialog() {
+    closeVoiceActionDialog();
+
+    if (voiceReplaceSelectDictated) {
+      voiceReplaceSelectDictated.textContent = pendingVoiceDictated;
+    }
+
+    if (!voiceSlotPickerContainer) return;
+    voiceSlotPickerContainer.innerHTML = '';
+
+    const dKey = pendingVoiceTargetDateKey || selectedDateKey;
+    const dayData = state.days[dKey] || (dKey === selectedDateKey ? getCurrentDayData() : null);
+
+    if (!dayData || !Array.isArray(dayData.slots) || dayData.slots.length === 0) {
+      voiceSlotPickerContainer.innerHTML = '<p class="task-search-empty-hint">No existing time slots found for this day.</p>';
+    } else {
+      dayData.slots.forEach((s, idx) => {
+        const sStart = getEffectiveSlotStart(dayData, idx);
+        const sEnd = typeof s.end === 'number' ? s.end : null;
+        const timeLabel = (sStart !== null && sEnd !== null)
+          ? `${formatMinutesTo12Hour(sStart)} – ${formatMinutesTo12Hour(sEnd)}`
+          : `Slot ${idx + 1}`;
+        const taskText = (s.taskText || s.text || '').trim() || '(No task written)';
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'voice-slot-picker-btn';
+
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'voice-slot-picker-time';
+        timeSpan.textContent = `Slot ${idx + 1}: ${timeLabel}`;
+
+        const taskSpan = document.createElement('span');
+        taskSpan.className = 'voice-slot-picker-task';
+        taskSpan.textContent = taskText;
+
+        btn.appendChild(timeSpan);
+        btn.appendChild(taskSpan);
+
+        btn.addEventListener('click', () => {
+          selectSlotForReplacement(idx, dKey, timeLabel, taskText);
+        });
+
+        voiceSlotPickerContainer.appendChild(btn);
+      });
+    }
+
+    if (voiceReplaceSelectDialog) {
+      if (typeof voiceReplaceSelectDialog.showModal === 'function') {
+        voiceReplaceSelectDialog.showModal();
+      } else {
+        voiceReplaceSelectDialog.setAttribute('open', '');
+      }
+    }
+  }
+
+  function closeVoiceReplaceSelectDialog() {
+    if (voiceReplaceSelectDialog) {
+      if (typeof voiceReplaceSelectDialog.close === 'function') {
+        voiceReplaceSelectDialog.close();
+      } else {
+        voiceReplaceSelectDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  function selectSlotForReplacement(slotIdx, dateKey, timeLabel, existingTask) {
+    pendingVoiceSelectedReplaceSlotIndex = slotIdx;
+    pendingVoiceSelectedReplaceDateKey = dateKey;
+    pendingVoiceOldTaskText = (existingTask === '(No task written)' ? '' : existingTask).trim();
+
+    closeVoiceReplaceSelectDialog();
+
+    // If selected slot has no existing task, directly save the new task to it without old-task prompt
+    if (!pendingVoiceOldTaskText) {
+      executeReplaceSlotFinal(null);
+      return;
+    }
+
+    if (voiceReplaceSlotTitle) {
+      voiceReplaceSlotTitle.textContent = `${timeLabel} (Slot ${slotIdx + 1})`;
+    }
+    if (voiceReplaceExistingPreview) {
+      voiceReplaceExistingPreview.textContent = pendingVoiceOldTaskText;
+    }
+    if (voiceReplaceNewPreview) {
+      voiceReplaceNewPreview.textContent = pendingVoiceDictated;
+    }
+
+    if (pendingVoiceFinishText) {
+      if (voiceReplaceNewFinishLabel) voiceReplaceNewFinishLabel.style.display = 'block';
+      if (voiceReplaceNewFinishPreview) {
+        voiceReplaceNewFinishPreview.textContent = pendingVoiceFinishText;
+        voiceReplaceNewFinishPreview.style.display = 'block';
+      }
+    } else {
+      if (voiceReplaceNewFinishLabel) voiceReplaceNewFinishLabel.style.display = 'none';
+      if (voiceReplaceNewFinishPreview) voiceReplaceNewFinishPreview.style.display = 'none';
+    }
+
+    // Open "What would you like to do with the existing task?" dialog
+    if (voiceReplaceConfirmDialog) {
+      if (typeof voiceReplaceConfirmDialog.showModal === 'function') {
+        voiceReplaceConfirmDialog.showModal();
+      } else {
+        voiceReplaceConfirmDialog.setAttribute('open', '');
+      }
+    }
+  }
+
+  function closeVoiceReplaceConfirmDialog() {
+    if (voiceReplaceConfirmDialog) {
+      if (typeof voiceReplaceConfirmDialog.close === 'function') {
+        voiceReplaceConfirmDialog.close();
+      } else {
+        voiceReplaceConfirmDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  // --- SUB-FLOW 1: MOVE OLD TASK TO ANOTHER TIME SLOT ---
+  function openVoiceMoveSelectDialog() {
+    closeVoiceReplaceConfirmDialog();
+
+    if (voiceMoveTaskPreview) {
+      voiceMoveTaskPreview.textContent = pendingVoiceOldTaskText;
+    }
+
+    if (!voiceMoveSlotList) return;
+    voiceMoveSlotList.innerHTML = '';
+
+    const dKey = pendingVoiceSelectedReplaceDateKey || selectedDateKey;
+    const dayData = state.days[dKey] || (dKey === selectedDateKey ? getCurrentDayData() : null);
+
+    if (!dayData || !Array.isArray(dayData.slots)) {
+      voiceMoveSlotList.innerHTML = '<p class="task-search-empty-hint">No other slots available.</p>';
+    } else {
+      // Collect slots excluding the currently replaced slot
+      const freeSlots = [];
+      const occupiedSlots = [];
+
+      dayData.slots.forEach((s, idx) => {
+        if (idx === pendingVoiceSelectedReplaceSlotIndex) return; // Exclude original slot
+        const sStart = getEffectiveSlotStart(dayData, idx);
+        const sEnd = typeof s.end === 'number' ? s.end : null;
+        const timeLabel = (sStart !== null && sEnd !== null)
+          ? `${formatMinutesTo12Hour(sStart)} – ${formatMinutesTo12Hour(sEnd)}`
+          : `Slot ${idx + 1}`;
+        const rawTask = (s.taskText || s.text || '').trim();
+
+        const slotInfo = {
+          slotIndex: idx,
+          timeLabel,
+          existingTask: rawTask,
+          isFree: !rawTask,
+        };
+
+        if (!rawTask) {
+          freeSlots.push(slotInfo);
+        } else {
+          occupiedSlots.push(slotInfo);
+        }
+      });
+
+      // Render Free Slots First
+      if (freeSlots.length > 0) {
+        const freeHeader = document.createElement('div');
+        freeHeader.className = 'voice-comparison-label';
+        freeHeader.style.marginTop = '4px';
+        freeHeader.textContent = 'Free Time Slots:';
+        voiceMoveSlotList.appendChild(freeHeader);
+
+        freeSlots.forEach((slotInfo) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'voice-slot-picker-btn';
+
+          const timeSpan = document.createElement('span');
+          timeSpan.className = 'voice-slot-picker-time';
+          timeSpan.textContent = `Slot ${slotInfo.slotIndex + 1}: ${slotInfo.timeLabel} (FREE)`;
+
+          const descSpan = document.createElement('span');
+          descSpan.className = 'voice-slot-picker-task';
+          descSpan.style.color = '#16a34a';
+          descSpan.textContent = 'Click to place old task in this empty slot';
+
+          btn.appendChild(timeSpan);
+          btn.appendChild(descSpan);
+
+          btn.addEventListener('click', () => {
+            selectFreeSlotForMove(slotInfo.slotIndex);
+          });
+
+          voiceMoveSlotList.appendChild(btn);
+        });
+      }
+
+      // Render Occupied Slots
+      if (occupiedSlots.length > 0) {
+        const occHeader = document.createElement('div');
+        occHeader.className = 'voice-comparison-label';
+        occHeader.style.marginTop = freeSlots.length > 0 ? '12px' : '4px';
+        occHeader.textContent = freeSlots.length === 0 ? 'All Slots Are Occupied (Select to Combine):' : 'Occupied Time Slots (Combine):';
+        voiceMoveSlotList.appendChild(occHeader);
+
+        occupiedSlots.forEach((slotInfo) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'voice-slot-picker-btn';
+
+          const timeSpan = document.createElement('span');
+          timeSpan.className = 'voice-slot-picker-time';
+          timeSpan.textContent = `Slot ${slotInfo.slotIndex + 1}: ${slotInfo.timeLabel}`;
+
+          const taskSpan = document.createElement('span');
+          taskSpan.className = 'voice-slot-picker-task';
+          taskSpan.textContent = slotInfo.existingTask;
+
+          btn.appendChild(timeSpan);
+          btn.appendChild(taskSpan);
+
+          btn.addEventListener('click', () => {
+            selectOccupiedSlotForCombine(slotInfo.slotIndex, slotInfo.timeLabel, slotInfo.existingTask);
+          });
+
+          voiceMoveSlotList.appendChild(btn);
+        });
+      }
+    }
+
+    if (voiceMoveSelectDialog) {
+      if (typeof voiceMoveSelectDialog.showModal === 'function') {
+        voiceMoveSelectDialog.showModal();
+      } else {
+        voiceMoveSelectDialog.setAttribute('open', '');
+      }
+    }
+  }
+
+  function closeVoiceMoveSelectDialog() {
+    if (voiceMoveSelectDialog) {
+      if (typeof voiceMoveSelectDialog.close === 'function') {
+        voiceMoveSelectDialog.close();
+      } else {
+        voiceMoveSelectDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  function selectFreeSlotForMove(destinationSlotIdx) {
+    closeVoiceMoveSelectDialog();
+    // Move old task into the empty destination slot and put new task into original slot
+    executeReplaceSlotFinal({
+      type: 'move_to_free',
+      destIdx: destinationSlotIdx,
+    });
+  }
+
+  function selectOccupiedSlotForCombine(destinationSlotIdx, timeLabel, targetExistingTask) {
+    pendingVoiceMoveDestinationSlotIndex = destinationSlotIdx;
+    closeVoiceMoveSelectDialog();
+
+    if (voiceCombineSlotTime) voiceCombineSlotTime.textContent = timeLabel;
+    if (voiceCombineExistingTask) voiceCombineExistingTask.textContent = targetExistingTask;
+    if (voiceCombineMovedTask) voiceCombineMovedTask.textContent = pendingVoiceOldTaskText;
+
+    if (voiceMoveCombineDialog) {
+      if (typeof voiceMoveCombineDialog.showModal === 'function') {
+        voiceMoveCombineDialog.showModal();
+      } else {
+        voiceMoveCombineDialog.setAttribute('open', '');
+      }
+    }
+  }
+
+  function closeVoiceMoveCombineDialog() {
+    if (voiceMoveCombineDialog) {
+      if (typeof voiceMoveCombineDialog.close === 'function') {
+        voiceMoveCombineDialog.close();
+      } else {
+        voiceMoveCombineDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  function confirmVoiceMoveCombine() {
+    const destIdx = pendingVoiceMoveDestinationSlotIndex;
+    closeVoiceMoveCombineDialog();
+    executeReplaceSlotFinal({
+      type: 'combine',
+      destIdx,
+    });
+  }
+
+  // Extend Day & Create New Time Slot for Old Task
+  function handleVoiceMoveExtendDay() {
+    closeVoiceMoveSelectDialog();
+    executeReplaceSlotFinal({
+      type: 'extend_day',
+    });
+  }
+
+  // --- SUB-FLOW 2: KEEP OLD TASK (DECIDE TIMING LATER) ---
+  function handleVoiceReplaceKeepLater() {
+    closeVoiceReplaceConfirmDialog();
+    executeReplaceSlotFinal({
+      type: 'keep_later',
+    });
+  }
+
+  // --- SUB-FLOW 3: DELETE OLD TASK WITH CONFIRMATION ---
+  function openVoiceDeleteConfirmDialog() {
+    closeVoiceReplaceConfirmDialog();
+
+    if (voiceDeleteTaskPreview) voiceDeleteTaskPreview.textContent = pendingVoiceOldTaskText;
+    if (voiceDeleteNewTaskPreview) voiceDeleteNewTaskPreview.textContent = pendingVoiceDictated;
+
+    if (voiceDeleteConfirmDialog) {
+      if (typeof voiceDeleteConfirmDialog.showModal === 'function') {
+        voiceDeleteConfirmDialog.showModal();
+      } else {
+        voiceDeleteConfirmDialog.setAttribute('open', '');
+      }
+    }
+  }
+
+  function closeVoiceDeleteConfirmDialog() {
+    if (voiceDeleteConfirmDialog) {
+      if (typeof voiceDeleteConfirmDialog.close === 'function') {
+        voiceDeleteConfirmDialog.close();
+      } else {
+        voiceDeleteConfirmDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  function confirmVoiceDeleteOldTask() {
+    closeVoiceDeleteConfirmDialog();
+    executeReplaceSlotFinal({
+      type: 'delete_old',
+    });
+  }
+
+  // --- FINAL EXECUTION: REPLACE ORIGINAL SLOT & PERSIST OLD TASK DECISION ---
+  function executeReplaceSlotFinal(oldTaskAction) {
+    const targetIdx = pendingVoiceSelectedReplaceSlotIndex;
+    const targetDate = pendingVoiceSelectedReplaceDateKey || selectedDateKey;
+    const newText = pendingVoiceDictated.trim();
+    const oldText = pendingVoiceOldTaskText;
+
+    if (targetIdx === null || isNaN(targetIdx)) {
+      applyDictatedTextDirectly(newText);
+      return;
+    }
+
+    const dayData = state.days[targetDate] || (targetDate === selectedDateKey ? getCurrentDayData() : null);
+    if (!dayData || !Array.isArray(dayData.slots) || !dayData.slots[targetIdx]) {
+      applyDictatedTextDirectly(newText);
+      return;
+    }
+
+    // 1. Handle Old Task according to user's decision
+    if (oldTaskAction && oldText) {
+      if (oldTaskAction.type === 'move_to_free' && typeof oldTaskAction.destIdx === 'number') {
+        const destSlot = dayData.slots[oldTaskAction.destIdx];
+        if (destSlot) {
+          destSlot.taskText = oldText;
+          destSlot.text = oldText;
+        }
+      } else if (oldTaskAction.type === 'combine' && typeof oldTaskAction.destIdx === 'number') {
+        const destSlot = dayData.slots[oldTaskAction.destIdx];
+        if (destSlot) {
+          const existing = (destSlot.taskText || destSlot.text || '').trim();
+          let combined = '';
+          if (!existing.endsWith('.') && !existing.endsWith('!') && !existing.endsWith('?')) {
+            combined = `${existing}. ${oldText}`;
+          } else {
+            combined = `${existing} ${oldText}`;
+          }
+          destSlot.taskText = combined;
+          destSlot.text = combined;
+        }
+      } else if (oldTaskAction.type === 'extend_day' || oldTaskAction.type === 'keep_later') {
+        // Create an extra slot at the end of the day preserving the old task
+        const lastSlot = dayData.slots[dayData.slots.length - 1];
+        const lastEnd = (lastSlot && typeof lastSlot.end === 'number') ? lastSlot.end : (dayData.endMinutes || 1080);
+        const newSlotDuration = 60; // 1 hour for the new slot
+        const newSlotEnd = lastEnd + newSlotDuration;
+
+        const createdSlot = {
+          id: `slot-${dayData.slots.length + 1}`,
+          start: lastEnd,
+          end: newSlotEnd,
+          taskText: oldText,
+          text: oldText,
+          status: 'NONE',
+          markedAt: null,
+        };
+
+        dayData.slots.push(createdSlot);
+
+        // Extend planner ending time if needed
+        if (typeof dayData.endMinutes !== 'number' || newSlotEnd > dayData.endMinutes) {
+          dayData.endMinutes = newSlotEnd;
+        }
+      } else if (oldTaskAction.type === 'cancel_old') {
+        // Mark old task as Cancelled and keep record in history
+        const lastSlot = dayData.slots[dayData.slots.length - 1];
+        const lastEnd = (lastSlot && typeof lastSlot.end === 'number') ? lastSlot.end : (dayData.endMinutes || 1080);
+        const newSlotEnd = lastEnd + 60;
+        const cancelledSlot = {
+          id: `slot-${dayData.slots.length + 1}`,
+          start: lastEnd,
+          end: newSlotEnd,
+          taskText: oldText,
+          text: oldText,
+          status: 'CANCELLED',
+          markedAt: Date.now(),
+        };
+        dayData.slots.push(cancelledSlot);
+        if (typeof dayData.endMinutes !== 'number' || newSlotEnd > dayData.endMinutes) {
+          dayData.endMinutes = newSlotEnd;
+        }
+      }
+      // If 'delete_old', old task is permanently removed without preservation
+    }
+
+    // 2. Put New Task into Original Slot
+    dayData.slots[targetIdx].taskText = newText;
+    dayData.slots[targetIdx].text = newText;
+
+    // Apply new Finished By time if recognized and valid
+    if (pendingVoiceFinishMinutes !== null) {
+      const slotStart = getEffectiveSlotStart(dayData, targetIdx);
+      if (pendingVoiceFinishMinutes > slotStart) {
+        dayData.slots[targetIdx].end = pendingVoiceFinishMinutes;
+        if (targetDate === selectedDateKey && currentSlotIndex === targetIdx && slotEndSelect) {
+          let optExists = Array.from(slotEndSelect.options).some(o => o.value === String(pendingVoiceFinishMinutes));
+          if (!optExists) {
+            const extraOpt = document.createElement('option');
+            extraOpt.value = String(pendingVoiceFinishMinutes);
+            extraOpt.textContent = formatMinutesTo12Hour(pendingVoiceFinishMinutes);
+            slotEndSelect.appendChild(extraOpt);
+          }
+          slotEndSelect.value = String(pendingVoiceFinishMinutes);
+        }
+      }
+    }
+
+    // 3. Save immediately to persistent storage
+    saveStorage(targetDate);
+
+    // 4. Update UI if currently on this slot or page
+    if (targetDate === selectedDateKey && currentSlotIndex === targetIdx && slotTaskInput) {
+      slotTaskInput.value = newText;
+      adjustSlotTaskInputHeight();
+    }
+    if (currentEditingSlotIndex === targetIdx && summaryEditTaskInput) {
+      summaryEditTaskInput.value = newText;
+    }
+
+    if (views.summary && views.summary.classList.contains('active')) {
+      renderSummaryView();
+    }
+    if (views.home && views.home.classList.contains('active')) {
+      renderHomeView();
+    }
+    if (views.upcomingEventDetails && views.upcomingEventDetails.classList.contains('active')) {
+      openUpcomingEventDetailsPageC(targetDate);
+    }
+  }
+
+  // --- ACTION C: EDIT (Modify Only Newly Added Text) ---
+  function openVoiceEditPreviewDialog() {
+    closeVoiceActionDialog();
+
+    const original = pendingVoiceExisting.trim();
+    const dictated = pendingVoiceDictated.trim();
+
+    if (voiceEditOriginalPreview) {
+      voiceEditOriginalPreview.textContent = original;
+    }
+    if (voiceEditDictatedInput) {
+      voiceEditDictatedInput.value = dictated;
+    }
+
+    updateVoiceEditFinalPreview();
+
+    if (voiceEditPreviewDialog) {
+      if (typeof voiceEditPreviewDialog.showModal === 'function') {
+        voiceEditPreviewDialog.showModal();
+      } else {
+        voiceEditPreviewDialog.setAttribute('open', '');
+      }
+      if (voiceEditDictatedInput) {
+        voiceEditDictatedInput.focus();
+      }
+    }
+  }
+
+  function updateVoiceEditFinalPreview() {
+    const original = pendingVoiceExisting.trim();
+    const editedVoice = voiceEditDictatedInput ? voiceEditDictatedInput.value.trim() : '';
+    let finalCombined = '';
+
+    if (!editedVoice) {
+      finalCombined = original;
+    } else if (!original.endsWith('.') && !original.endsWith('!') && !original.endsWith('?') && !original.endsWith(',')) {
+      finalCombined = `${original}. ${editedVoice}`;
+    } else {
+      finalCombined = `${original} ${editedVoice}`;
+    }
+
+    if (voiceEditFinalPreview) {
+      voiceEditFinalPreview.textContent = finalCombined;
+    }
+  }
+
+  function closeVoiceEditPreviewDialog() {
+    if (voiceEditPreviewDialog) {
+      if (typeof voiceEditPreviewDialog.close === 'function') {
+        voiceEditPreviewDialog.close();
+      } else {
+        voiceEditPreviewDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  function confirmVoiceActionEdit() {
+    const finalTask = voiceEditFinalPreview ? voiceEditFinalPreview.textContent.trim() : '';
+    closeVoiceEditPreviewDialog();
+    if (finalTask) {
+      applyDictatedTextDirectly(finalTask);
+    }
+  }
+
+  // Event Listeners for Voice Mic buttons
+  if (slotVoiceMicBtn) {
+    slotVoiceMicBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openVoiceLangDialog('slot');
+    });
+  }
+
+  if (summaryEditVoiceMicBtn) {
+    summaryEditVoiceMicBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openVoiceLangDialog('summaryEdit');
+    });
+  }
+
+  // Language Selection Listeners
+  if (voiceLangTaBtn) {
+    voiceLangTaBtn.addEventListener('click', () => startVoiceRecognition('ta-IN'));
+  }
+  if (voiceLangEnBtn) {
+    voiceLangEnBtn.addEventListener('click', () => startVoiceRecognition('en-US'));
+  }
+  if (voiceLangCloseBtn) {
+    voiceLangCloseBtn.addEventListener('click', closeVoiceLangDialog);
+  }
+  if (voiceLangCancelBtn) {
+    voiceLangCancelBtn.addEventListener('click', closeVoiceLangDialog);
+  }
+
+  // Recording Modal Listeners
+  if (voiceStopBtn) {
+    voiceStopBtn.addEventListener('click', () => {
+      stopVoiceRecognition();
+      if (voiceProceedBtn) voiceProceedBtn.disabled = false;
+    });
+  }
+  if (voiceCancelBtn) {
+    voiceCancelBtn.addEventListener('click', closeVoiceRecordingDialog);
+  }
+  if (voiceDialogCloseBtn) {
+    voiceDialogCloseBtn.addEventListener('click', closeVoiceRecordingDialog);
+  }
+  if (voiceProceedBtn) {
+    voiceProceedBtn.addEventListener('click', handleVoiceProceed);
+  }
+
+  // Action Menu Listeners (Add, Replace, Edit)
+  if (voiceChoiceAddBtn) {
+    voiceChoiceAddBtn.addEventListener('click', openVoiceAddPreviewDialog);
+  }
+  if (voiceChoiceReplaceBtn) {
+    voiceChoiceReplaceBtn.addEventListener('click', openVoiceReplaceSelectDialog);
+  }
+  if (voiceChoiceEditBtn) {
+    voiceChoiceEditBtn.addEventListener('click', openVoiceEditPreviewDialog);
+  }
+  if (voiceActionCloseBtn) {
+    voiceActionCloseBtn.addEventListener('click', closeVoiceActionDialog);
+  }
+  if (voiceActionCancelBtn) {
+    voiceActionCancelBtn.addEventListener('click', closeVoiceActionDialog);
+  }
+
+  // Action A Listeners (Add Preview)
+  if (voiceAddConfirmBtn) {
+    voiceAddConfirmBtn.addEventListener('click', confirmVoiceActionAdd);
+  }
+  if (voiceAddCancelBtn) {
+    voiceAddCancelBtn.addEventListener('click', closeVoiceAddPreviewDialog);
+  }
+
+  // Action B Listeners (Replace Workflow & What to do with Old Task)
+  if (voiceReplaceSelectCloseBtn) {
+    voiceReplaceSelectCloseBtn.addEventListener('click', closeVoiceReplaceSelectDialog);
+  }
+  if (voiceReplaceSelectCancelBtn) {
+    voiceReplaceSelectCancelBtn.addEventListener('click', closeVoiceReplaceSelectDialog);
+  }
+
+  // Replace Confirmation Dialog Listeners
+  if (voiceReplaceConfirmCloseBtn) {
+    voiceReplaceConfirmCloseBtn.addEventListener('click', closeVoiceReplaceConfirmDialog);
+  }
+  if (voiceReplaceCancelBtn) {
+    voiceReplaceCancelBtn.addEventListener('click', closeVoiceReplaceConfirmDialog);
+  }
+  if (voiceReplaceOptMoveBtn) {
+    voiceReplaceOptMoveBtn.addEventListener('click', openVoiceMoveSelectDialog);
+  }
+  if (voiceReplaceOptLaterBtn) {
+    voiceReplaceOptLaterBtn.addEventListener('click', handleVoiceReplaceKeepLater);
+  }
+  if (voiceReplaceOptCancelTaskBtn) {
+    voiceReplaceOptCancelTaskBtn.addEventListener('click', () => {
+      closeVoiceReplaceConfirmDialog();
+      executeReplaceSlotFinal({
+        type: 'cancel_old',
+      });
+    });
+  }
+  if (voiceReplaceOptDeleteBtn) {
+    voiceReplaceOptDeleteBtn.addEventListener('click', openVoiceDeleteConfirmDialog);
+  }
+
+  // New Voice Slot Confirmation Listeners
+  if (voiceNewSlotCloseBtn) {
+    voiceNewSlotCloseBtn.addEventListener('click', closeVoiceNewSlotConfirmDialog);
+  }
+  if (voiceNewSlotCancelBtn) {
+    voiceNewSlotCancelBtn.addEventListener('click', closeVoiceNewSlotConfirmDialog);
+  }
+  if (voiceNewSlotConfirmBtn) {
+    voiceNewSlotConfirmBtn.addEventListener('click', confirmVoiceNewSlot);
+  }
+
+  // Move Destination Selection Listeners
+  if (voiceMoveCloseBtn) {
+    voiceMoveCloseBtn.addEventListener('click', closeVoiceMoveSelectDialog);
+  }
+  if (voiceMoveCancelBtn) {
+    voiceMoveCancelBtn.addEventListener('click', closeVoiceMoveSelectDialog);
+  }
+  if (voiceMoveExtendDayBtn) {
+    voiceMoveExtendDayBtn.addEventListener('click', handleVoiceMoveExtendDay);
+  }
+
+  // Combine Destination Listeners
+  if (voiceCombineCancelBtn) {
+    voiceCombineCancelBtn.addEventListener('click', closeVoiceMoveCombineDialog);
+  }
+  if (voiceCombineConfirmBtn) {
+    voiceCombineConfirmBtn.addEventListener('click', confirmVoiceMoveCombine);
+  }
+
+  // Delete Confirmation Listeners
+  if (voiceDeleteCancelBtn) {
+    voiceDeleteCancelBtn.addEventListener('click', closeVoiceDeleteConfirmDialog);
+  }
+  if (voiceDeleteConfirmBtn) {
+    voiceDeleteConfirmBtn.addEventListener('click', confirmVoiceDeleteOldTask);
+  }
+
+  // Action C Listeners (Edit Newly Added Text)
+  if (voiceEditDictatedInput) {
+    voiceEditDictatedInput.addEventListener('input', updateVoiceEditFinalPreview);
+  }
+  if (voiceEditConfirmBtn) {
+    voiceEditConfirmBtn.addEventListener('click', confirmVoiceActionEdit);
+  }
+  if (voiceEditCancelBtn) {
+    voiceEditCancelBtn.addEventListener('click', closeVoiceEditPreviewDialog);
+  }
+
+  // --- Voice Starting and Ending Time (Date Mic) Functions ---
+
+  // Number words mapping for English and Tamil
+  const ENG_WORDS_TO_NUM = {
+    'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5,
+    'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10,
+    'eleven': 11, 'twelve': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15,
+    'twenty': 20, 'thirty': 30, 'forty': 40, 'fifty': 50
+  };
+
+  const TAM_WORDS_TO_NUM = {
+    'ஒன்று': 1, 'ஒன்னு': 1,
+    'இரண்டு': 2, 'ரெண்டு': 2,
+    'மூன்று': 3, 'மூணு': 3,
+    'நான்கு': 4, 'நாலு': 4,
+    'ஐந்து': 5, 'அஞ்சு': 5,
+    'ஆறு': 6,
+    'ஏழு': 7,
+    'எட்டு': 8,
+    'ஒன்பது': 9, 'ஒம்போது': 9,
+    'பத்து': 10,
+    'பதினொன்று': 11, 'பதினொன்னு': 11,
+    'பன்னிரண்டு': 12, 'பன்னிரண்டு': 12, 'பன்னிரண்டு': 12, 'பன்னண்டு': 12
+  };
+
+  /**
+   * Parse a single spoken time segment (e.g., "morning 9 o'clock", "10 AM", "காலை 9 மணி", "night 9")
+   * into a formatted 12-hour string (e.g. "9:00 AM") and minute value.
+   */
+  function parseSingleSpokenTime(rawSegment, defaultPeriod = null) {
+    if (!rawSegment || typeof rawSegment !== 'string') return null;
+    let s = rawSegment.toLowerCase().trim();
+
+    // Determine period (AM or PM)
+    let period = null;
+    if (s.includes('morning') || s.includes('am') || s.includes('a.m') || s.includes('காலை') || s.includes('விடியற்காலை')) {
+      period = 'AM';
+    } else if (
+      s.includes('afternoon') || s.includes('evening') || s.includes('night') ||
+      s.includes('pm') || s.includes('p.m') || s.includes('மதியம்') ||
+      s.includes('நண்பகல்') || s.includes('மாலை') || s.includes('இரவு') ||
+      s.includes('ராத்திரி') || s.includes('ராத்திரிக்கு')
+    ) {
+      period = 'PM';
+    }
+
+    // Clean spoken filler words
+    s = s.replace(/o'clock|oclock|மணிக்கு|மணி|வரை|முதல்|இருந்து|from|to|around|sharp|at|about/gi, ' ');
+
+    // Normalize Tamil words to digits
+    Object.keys(TAM_WORDS_TO_NUM).forEach(w => {
+      const regex = new RegExp(`(^|\\s)${w}(\\s|$)`, 'gi');
+      s = s.replace(regex, ` ${TAM_WORDS_TO_NUM[w]} `);
+    });
+
+    // Normalize English number words
+    Object.keys(ENG_WORDS_TO_NUM).forEach(w => {
+      const regex = new RegExp(`(^|\\s)${w}(\\s|$)`, 'gi');
+      s = s.replace(regex, ` ${ENG_WORDS_TO_NUM[w]} `);
+    });
+
+    // Handle half / quarter expressions:
+    let addMinutes = 0;
+    if (s.includes('half past') || s.includes('அரை')) {
+      addMinutes = 30;
+      s = s.replace(/half past|அரை/gi, ' ');
+    } else if (s.includes('quarter past') || s.includes('கால்')) {
+      addMinutes = 15;
+      s = s.replace(/quarter past|கால்/gi, ' ');
+    } else if (s.includes('quarter to') || s.includes('முக்கால்')) {
+      s = s.replace(/quarter to|முக்கால்/gi, ' ');
+      addMinutes = 45;
+    }
+
+    // Extract hour and minute numbers
+    const timeMatch = s.match(/(\d{1,2})(?::(\d{1,2})|\s+(\d{1,2}))?/);
+    if (!timeMatch) return null;
+
+    let hour = parseInt(timeMatch[1], 10);
+    let minute = timeMatch[2] ? parseInt(timeMatch[2], 10) : (timeMatch[3] ? parseInt(timeMatch[3], 10) : 0);
+    if (addMinutes > 0 && minute === 0) {
+      minute = addMinutes;
+    }
+
+    if (isNaN(hour) || hour < 0 || hour > 24) return null;
+    if (isNaN(minute) || minute < 0 || minute > 59) return null;
+
+    // Handle 24-hour hour input
+    if (hour > 12) {
+      hour = hour - 12;
+      period = 'PM';
+    }
+
+    // If no explicit period detected in segment, check defaultPeriod
+    if (!period && defaultPeriod) {
+      period = defaultPeriod;
+    }
+
+    // Heuristics if still no period:
+    // 8..11 -> AM, 1..7 -> PM, 12 -> PM
+    if (!period) {
+      if (hour >= 8 && hour <= 11) {
+        period = 'AM';
+      } else if (hour === 12 || (hour >= 1 && hour <= 7)) {
+        period = 'PM';
+      } else {
+        period = 'AM';
+      }
+    }
+
+    let totalMinutes = (hour % 12) * 60 + minute;
+    if (period === 'PM') {
+      totalMinutes += 12 * 60;
+    }
+
+    const minStr = minute < 10 ? `0${minute}` : `${minute}`;
+    return {
+      hour,
+      minute,
+      period,
+      totalMinutes,
+      formatted: `${hour}:${minStr} ${period}`
+    };
+  }
+
+  // --- Smart Voice Task & Finished By Parsing ---
+  /**
+   * Parse a dictated task string which may contain both task description and a finish-by time.
+   * e.g. "Complete HTML project by 11:30 AM." -> task: "Complete HTML project", finishText: "11:30 AM"
+   * e.g. "Add a new task: Study JavaScript by 2 PM." -> intent: "add", task: "Study JavaScript", finishText: "2:00 PM"
+   * e.g. "Replace this with JavaScript practice by 11:30 AM." -> intent: "replace", task: "JavaScript practice"
+   * Supports Tamil and English time expressions.
+   */
+  function parseVoiceTaskAndFinishTime(input) {
+    if (!input || typeof input !== 'string') {
+      return { taskText: '', finishMinutes: null, finishText: null, intent: 'auto' };
+    }
+    let s = input.trim().replace(/[\.\,\!]+$/, '');
+
+    // Detect explicit intent
+    let intent = 'auto'; // 'add', 'replace', or 'auto'
+    if (/^(?:add\s+(?:a\s+)?(?:new\s+)?task\s*[:\-]?\s*|add\s*[:\-]?\s*)/i.test(s)) {
+      intent = 'add';
+      s = s.replace(/^(?:add\s+(?:a\s+)?(?:new\s+)?task\s*[:\-]?\s*|add\s*[:\-]?\s*)/i, '').trim();
+    } else if (/^(?:replace\s+(?:this\s+)?(?:with\s+)?|replace\s*[:\-]?\s*)/i.test(s)) {
+      intent = 'replace';
+      s = s.replace(/^(?:replace\s+(?:this\s+)?(?:with\s+)?|replace\s*[:\-]?\s*)/i, '').trim();
+    }
+
+    let taskPart = s;
+    let timePart = null;
+
+    // 1. English trailing 'by / finished by / completed by / before / at / until / till'
+    const engByMatch = s.match(/^(.*?)\s+(?:finished\s+by|finish\s+by|completed\s+by|complete\s+by|until|till|before|by|sharp\s+at|at)\s+([0-9a-zA-Z\:\.\s\u0B80-\u0BFa\']+)\s*$/i);
+    if (engByMatch && engByMatch[1] && engByMatch[2]) {
+      const pt = parseSingleSpokenTime(engByMatch[2]);
+      if (pt) {
+        taskPart = engByMatch[1].trim();
+        timePart = pt;
+      }
+    }
+
+    // 2. Tamil trailing time expression with 'மணிக்கு' / 'மணிக்குள்' / 'வரை'
+    if (!timePart) {
+      const tamTrailingMatch = s.match(/^(.*?)\s+((?:(?:காலை|மதியம்|நண்பகல்|மாலை|இரவு|ராத்திரி)\s+)?\d{1,2}(?::\d{1,2})?\s*(?:மணிக்கு|மணிக்குள்|மணி\s+வரை|வரை|மணி)\s*)$/i);
+      if (tamTrailingMatch && tamTrailingMatch[1] && tamTrailingMatch[2]) {
+        const pt = parseSingleSpokenTime(tamTrailingMatch[2]);
+        if (pt) {
+          taskPart = tamTrailingMatch[1].trim();
+          timePart = pt;
+        }
+      }
+    }
+
+    // 3. Tamil leading time expression: 'காலை 11 மணிக்கு HTML project'
+    if (!timePart) {
+      const tamLeadingMatch = s.match(/^((?:(?:காலை|மதியம்|நண்பகல்|மாலை|இரவு|ராத்திரி)\s+)?\d{1,2}(?::\d{1,2})?\s*(?:மணிக்கு|மணிக்குள்|மணி\s+முதல்|மணி)\s*(?:வரை)?)\s+(.+)$/i);
+      if (tamLeadingMatch && tamLeadingMatch[1] && tamLeadingMatch[2]) {
+        const pt = parseSingleSpokenTime(tamLeadingMatch[1]);
+        if (pt) {
+          taskPart = tamLeadingMatch[2].trim().replace(/(?:முடிக்க|செய்ய)?$/i, '').trim();
+          timePart = pt;
+        }
+      }
+    }
+
+    return {
+      taskText: taskPart || s,
+      finishMinutes: timePart ? timePart.totalMinutes : null,
+      finishText: timePart ? timePart.formatted : null,
+      intent
+    };
+  }
+
+  /**
+   * Parse a full spoken time range expression containing both starting and ending times.
+   * Supports Tamil and English:
+   * e.g. "Morning 9 o'clock to night 9 o'clock" -> 9:00 AM to 9:00 PM
+   * e.g. "10 AM to 6 PM" -> 10:00 AM to 6:00 PM
+   * e.g. "காலை 9 மணி முதல் இரவு 9 மணி வரை" -> 9:00 AM to 9:00 PM
+   * e.g. "காலை 10 முதல் மாலை 6 மணி வரை" -> 10:00 AM to 6:00 PM
+   */
+  function parseSpokenTimeRange(spokenText) {
+    if (!spokenText || typeof spokenText !== 'string') return null;
+    const text = spokenText.trim();
+    if (!text) return null;
+
+    let startPart = '';
+    let endPart = '';
+
+    // Split patterns for Tamil and English
+    const splitRegexes = [
+      /\s+(?:முதல்|இருந்து)\s+(.+?)(?:\s+வரை)?$/i,
+      /\s+(?:வரை)\s+/i,
+      /\s+(?:to|till|until|through|up to|-)\s+/i
+    ];
+
+    let matchedSplit = false;
+    // Check Tamil "முதல் ... வரை"
+    const tamMuthalMatch = text.match(/(?:from\s+|முதல்\s+|இருந்து\s+)?(.+?)(?:\s+முதல்|\s+இருந்து)\s+(.+?)(?:\s+வரை)?$/i);
+    if (tamMuthalMatch && tamMuthalMatch[1] && tamMuthalMatch[2]) {
+      startPart = tamMuthalMatch[1].trim();
+      endPart = tamMuthalMatch[2].trim();
+      matchedSplit = true;
+    }
+
+    if (!matchedSplit) {
+      // Split on standard separators: " to ", " till ", " until ", " - "
+      const parts = text.split(/\s+(?:to|till|until|through|up to|-)\s+/i);
+      if (parts.length >= 2) {
+        startPart = parts[0].trim().replace(/^from\s+/i, '');
+        endPart = parts.slice(1).join(' ').trim().replace(/\s+வரை$/i, '');
+        matchedSplit = true;
+      }
+    }
+
+    if (!matchedSplit) {
+      // Split on Tamil "வரை"
+      const parts = text.split(/\s+வரை\s*/i);
+      if (parts.length >= 2 && parts[0].trim()) {
+        const subParts = parts[0].trim().split(/\s+/);
+        // Fallback or attempt to separate numbers if not matched
+        if (subParts.length >= 2) {
+          startPart = subParts.slice(0, Math.floor(subParts.length / 2)).join(' ');
+          endPart = subParts.slice(Math.floor(subParts.length / 2)).join(' ');
+          matchedSplit = true;
+        }
+      }
+    }
+
+    if (!matchedSplit) {
+      // Fallback: look for 2 separate time numbers in the string
+      const numbersFound = text.match(/(\d{1,2}(?::\d{1,2})?|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|ஒன்று|இரண்டு|மூன்று|நான்கு|ஐந்து|ஆறு|ஏழு|எட்டு|ஒன்பது|பத்து|பதினொன்று|பன்னிரண்டு)\b)/gi);
+      if (numbersFound && numbersFound.length >= 2) {
+        const firstIdx = text.indexOf(numbersFound[0]);
+        const secondIdx = text.lastIndexOf(numbersFound[numbersFound.length - 1]);
+        if (secondIdx > firstIdx) {
+          startPart = text.substring(0, secondIdx).trim().replace(/^from\s+/i, '').replace(/\s+(?:to|till|until|-)$/i, '');
+          endPart = text.substring(secondIdx).trim().replace(/\s+வரை$/i, '');
+          matchedSplit = true;
+        }
+      }
+    }
+
+    if (!matchedSplit || !startPart || !endPart) {
+      return null;
+    }
+
+    const startParsed = parseSingleSpokenTime(startPart);
+    const endParsed = parseSingleSpokenTime(endPart);
+
+    if (!startParsed || !endParsed) {
+      return null;
+    }
+
+    let startMinutes = startParsed.totalMinutes;
+    let endMinutes = endParsed.totalMinutes;
+
+    // Edge-case adjustment: If start has no explicit AM/PM and end is PM, and start >= end
+    // e.g., "10 to 6 PM" -> start should be 10:00 AM (600), end is 6:00 PM (1080)
+    if (endMinutes <= startMinutes) {
+      if (startParsed.period === 'PM' && startParsed.hour >= 8 && startParsed.hour <= 11) {
+        // Switch start to AM
+        startMinutes -= 12 * 60;
+        startParsed.period = 'AM';
+        startParsed.totalMinutes = startMinutes;
+        const minStr = startParsed.minute < 10 ? `0${startParsed.minute}` : `${startParsed.minute}`;
+        startParsed.formatted = `${startParsed.hour}:${minStr} AM`;
+      } else if (endParsed.period === 'AM' && endParsed.hour >= 1 && endParsed.hour <= 11) {
+        // Switch end to PM
+        endMinutes += 12 * 60;
+        endParsed.period = 'PM';
+        endParsed.totalMinutes = endMinutes;
+        const minStr = endParsed.minute < 10 ? `0${endParsed.minute}` : `${endParsed.minute}`;
+        endParsed.formatted = `${endParsed.hour}:${minStr} PM`;
+      }
+    }
+
+    return {
+      startText: startParsed.formatted,
+      endText: endParsed.formatted,
+      startMinutes,
+      endMinutes
+    };
+  }
+
+  // Handle voice speech captured specifically for Date / Time range
+  function handleVoiceTimeProceed(spokenText) {
+    if (voiceTimeSpokenText) {
+      voiceTimeSpokenText.textContent = `"${spokenText}"`;
+    }
+
+    if (voiceTimeErrorBanner) {
+      voiceTimeErrorBanner.style.display = 'none';
+      voiceTimeErrorBanner.textContent = '';
+    }
+
+    const parsedRange = parseSpokenTimeRange(spokenText);
+
+    if (parsedRange) {
+      if (voiceTimeStartInput) voiceTimeStartInput.value = parsedRange.startText;
+      if (voiceTimeEndInput) voiceTimeEndInput.value = parsedRange.endText;
+
+      if (parsedRange.endMinutes <= parsedRange.startMinutes) {
+        if (voiceTimeErrorBanner) {
+          voiceTimeErrorBanner.textContent = 'Ending Time must be later than Starting Time. You can manually adjust the times below or repeat.';
+          voiceTimeErrorBanner.style.display = 'block';
+        }
+      }
+    } else {
+      // Could not parse both times cleanly
+      if (voiceTimeStartInput) voiceTimeStartInput.value = '';
+      if (voiceTimeEndInput) voiceTimeEndInput.value = '';
+      if (voiceTimeErrorBanner) {
+        voiceTimeErrorBanner.textContent = 'Could not clearly recognize both Starting and Ending Times. Please type the times or click Repeat / Retry.';
+        voiceTimeErrorBanner.style.display = 'block';
+      }
+    }
+
+    openVoiceTimeReviewDialog();
+  }
+
+  function openVoiceTimeReviewDialog() {
+    if (voiceTimeReviewDialog) {
+      if (typeof voiceTimeReviewDialog.showModal === 'function') {
+        voiceTimeReviewDialog.showModal();
+      } else {
+        voiceTimeReviewDialog.setAttribute('open', '');
+      }
+    }
+  }
+
+  function closeVoiceTimeReviewDialog() {
+    if (voiceTimeReviewDialog) {
+      if (typeof voiceTimeReviewDialog.close === 'function') {
+        voiceTimeReviewDialog.close();
+      } else {
+        voiceTimeReviewDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  // Apply reviewed Starting and Ending Times to the existing planner fields
+  function confirmVoiceTimeReview() {
+    const startVal = voiceTimeStartInput ? voiceTimeStartInput.value.trim() : '';
+    const endVal = voiceTimeEndInput ? voiceTimeEndInput.value.trim() : '';
+
+    if (!startVal) {
+      if (voiceTimeErrorBanner) {
+        voiceTimeErrorBanner.textContent = 'Please enter or confirm a Starting Time.';
+        voiceTimeErrorBanner.style.display = 'block';
+      }
+      return;
+    }
+
+    if (!endVal) {
+      if (voiceTimeErrorBanner) {
+        voiceTimeErrorBanner.textContent = 'Please enter or confirm an Ending Time.';
+        voiceTimeErrorBanner.style.display = 'block';
+      }
+      return;
+    }
+
+    const startParsed = parseFlexibleTime(startVal);
+    const endParsed = parseFlexibleTime(endVal);
+
+    if (startParsed.error || startParsed.minutes === null) {
+      if (voiceTimeErrorBanner) {
+        voiceTimeErrorBanner.textContent = 'Invalid Starting Time. Please use format like 9:00 AM.';
+        voiceTimeErrorBanner.style.display = 'block';
+      }
+      return;
+    }
+
+    if (endParsed.error || endParsed.minutes === null) {
+      if (voiceTimeErrorBanner) {
+        voiceTimeErrorBanner.textContent = 'Invalid Ending Time. Please use format like 6:00 PM.';
+        voiceTimeErrorBanner.style.display = 'block';
+      }
+      return;
+    }
+
+    if (endParsed.minutes <= startParsed.minutes) {
+      if (voiceTimeErrorBanner) {
+        voiceTimeErrorBanner.textContent = 'Ending Time must be after Starting Time.';
+        voiceTimeErrorBanner.style.display = 'block';
+      }
+      return;
+    }
+
+    // Populate existing Starting Time and Ending Time fields
+    if (startInput) {
+      startInput.value = formatMinutesTo12Hour(startParsed.minutes);
+      startInput.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    if (endInput) {
+      endInput.value = formatMinutesTo12Hour(endParsed.minutes);
+      endInput.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    closeVoiceTimeReviewDialog();
+
+    // Trigger settings validation check to clear any stale field errors
+    if (typeof clearSettingsErrors === 'function') {
+      clearSettingsErrors();
+    }
+  }
+
+  // --- Date Voice Mic and Voice Time Review Listeners ---
+  if (btnDateTimeVoiceMic) {
+    btnDateTimeVoiceMic.addEventListener('click', () => {
+      openVoiceLangDialog('dateTime');
+    });
+  }
+
+  if (voiceTimeReviewCloseBtn) {
+    voiceTimeReviewCloseBtn.addEventListener('click', closeVoiceTimeReviewDialog);
+  }
+
+  if (voiceTimeCancelBtn) {
+    voiceTimeCancelBtn.addEventListener('click', closeVoiceTimeReviewDialog);
+  }
+
+  if (voiceTimeRetryBtn) {
+    closeVoiceTimeReviewDialog();
+    startVoiceRecognition(selectedVoiceLang);
+  }
+
+  if (voiceTimeConfirmBtn) {
+    voiceTimeConfirmBtn.addEventListener('click', confirmVoiceTimeReview);
+  }
+
   // Helper to close currently open native modal/dialog (Esc handler)
   function closeAnyOpenDialog() {
     const dialogs = [
@@ -4723,6 +6494,18 @@
       conflictConfirmDialog,
       settingsConfirmDialog,
       durationConfirmDialog,
+      voiceLangDialog,
+      voiceRecordingDialog,
+      voiceActionDialog,
+      voiceAddPreviewDialog,
+      voiceReplaceSelectDialog,
+      voiceReplaceConfirmDialog,
+      voiceMoveSelectDialog,
+      voiceMoveCombineDialog,
+      voiceDeleteConfirmDialog,
+      voiceEditPreviewDialog,
+      voiceTimeReviewDialog,
+      voiceNewSlotConfirmDialog,
     ];
     let closedAny = false;
     for (const d of dialogs) {
@@ -4842,7 +6625,27 @@
   });
 
   // Dialog backdrop close listeners
-  [settingsConfirmDialog, durationConfirmDialog, calendarDialog, workDetailDialog, changePasswordDialog, shortcutsHelpDialog, taskSearchDialog].filter(Boolean).forEach((diag) => {
+  [
+    settingsConfirmDialog,
+    durationConfirmDialog,
+    calendarDialog,
+    workDetailDialog,
+    changePasswordDialog,
+    shortcutsHelpDialog,
+    taskSearchDialog,
+    voiceLangDialog,
+    voiceRecordingDialog,
+    voiceActionDialog,
+    voiceAddPreviewDialog,
+    voiceReplaceSelectDialog,
+    voiceReplaceConfirmDialog,
+    voiceMoveSelectDialog,
+    voiceMoveCombineDialog,
+    voiceDeleteConfirmDialog,
+    voiceEditPreviewDialog,
+    voiceTimeReviewDialog,
+    voiceNewSlotConfirmDialog,
+  ].filter(Boolean).forEach((diag) => {
     diag.addEventListener('click', (e) => {
       const rect = diag.getBoundingClientRect();
       const isInDialog =
