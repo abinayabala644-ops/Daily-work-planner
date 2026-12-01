@@ -457,7 +457,7 @@
       const status = (s?.status === "COMPLETED" || s?.status === "NOT_COMPLETED" || s?.status === "CANCELLED") ? s.status : "NONE";
       const markedAt = (status !== "NONE" && (typeof s?.markedAt === "string" || typeof s?.markedAt === "number")) ? s.markedAt : null;
 
-      return {
+      const cleaned = {
         id: typeof s?.id === "string" ? s.id : `slot-${idx + 1}`,
         start,
         end,
@@ -466,6 +466,14 @@
         status,
         markedAt,
       };
+      if (s?.isMeeting) cleaned.isMeeting = true;
+      if (typeof s?.activityType === "string" && s.activityType) cleaned.activityType = s.activityType;
+      if (typeof s?.clientName === "string" && s.clientName) cleaned.clientName = s.clientName;
+      if (typeof s?.details === "string" && s.details) cleaned.details = s.details;
+      if (typeof s?.reminderMessage === "string" && s.reminderMessage) cleaned.reminderMessage = s.reminderMessage;
+      if (s?.reminderLang === "ta" || s?.reminderLang === "en") cleaned.reminderLang = s.reminderLang;
+      if (s?.startedAt) cleaned.startedAt = s.startedAt;
+      return cleaned;
     });
   }
 
@@ -530,6 +538,14 @@
         if (typeof inc.end === "number" && (typeof cur.end !== "number" || isNaN(cur.end))) {
           cur.end = inc.end;
         }
+        // Preserve optional meeting / reminder metadata without overwriting existing populated values
+        if (inc.isMeeting && !cur.isMeeting) cur.isMeeting = true;
+        if (inc.activityType && !cur.activityType) cur.activityType = inc.activityType;
+        if (inc.clientName && !cur.clientName) cur.clientName = inc.clientName;
+        if (inc.details && !cur.details) cur.details = inc.details;
+        if (inc.reminderMessage && !cur.reminderMessage) cur.reminderMessage = inc.reminderMessage;
+        if (inc.reminderLang && !cur.reminderLang) cur.reminderLang = inc.reminderLang;
+        if (inc.startedAt && !cur.startedAt) cur.startedAt = inc.startedAt;
       } else {
         result.push({ ...inc });
       }
@@ -650,15 +666,25 @@
         }
       } else {
         // Upsert row
-        const serializedSlots = (dayData.slots || []).map((s, idx) => ({
-          id: s.id || `slot-${idx + 1}`,
-          start: typeof s.start === "number" ? s.start : null,
-          end: typeof s.end === "number" ? s.end : null,
-          text: typeof s.taskText === "string" ? s.taskText : (s.text || ""),
-          taskText: typeof s.taskText === "string" ? s.taskText : (s.text || ""),
-          status: s.status || "NONE",
-          markedAt: s.markedAt || null,
-        }));
+        const serializedSlots = (dayData.slots || []).map((s, idx) => {
+          const item = {
+            id: s.id || `slot-${idx + 1}`,
+            start: typeof s.start === "number" ? s.start : null,
+            end: typeof s.end === "number" ? s.end : null,
+            text: typeof s.taskText === "string" ? s.taskText : (s.text || ""),
+            taskText: typeof s.taskText === "string" ? s.taskText : (s.text || ""),
+            status: s.status || "NONE",
+            markedAt: s.markedAt || null,
+          };
+          if (s.isMeeting) item.isMeeting = true;
+          if (s.activityType) item.activityType = s.activityType;
+          if (s.clientName) item.clientName = s.clientName;
+          if (s.details) item.details = s.details;
+          if (s.reminderMessage) item.reminderMessage = s.reminderMessage;
+          if (s.reminderLang) item.reminderLang = s.reminderLang;
+          if (s.startedAt) item.startedAt = s.startedAt;
+          return item;
+        });
 
         const { error: upsertError } = await supabaseClient
           .from('planner_days')
@@ -4440,15 +4466,25 @@
       // 1. Save to local storage under key including signed-in user id
       saveToLocalStorage();
 
-      const serializedSlots = (dayData.slots || []).map((s, idx) => ({
-        id: s.id || `slot-${idx + 1}`,
-        start: typeof s.start === "number" ? s.start : null,
-        end: typeof s.end === "number" ? s.end : null,
-        text: typeof s.taskText === "string" ? s.taskText : (s.text || ""),
-        taskText: typeof s.taskText === "string" ? s.taskText : (s.text || ""),
-        status: s.status || "NONE",
-        markedAt: s.markedAt || null,
-      }));
+      const serializedSlots = (dayData.slots || []).map((s, idx) => {
+        const item = {
+          id: s.id || `slot-${idx + 1}`,
+          start: typeof s.start === "number" ? s.start : null,
+          end: typeof s.end === "number" ? s.end : null,
+          text: typeof s.taskText === "string" ? s.taskText : (s.text || ""),
+          taskText: typeof s.taskText === "string" ? s.taskText : (s.text || ""),
+          status: s.status || "NONE",
+          markedAt: s.markedAt || null,
+        };
+        if (s.isMeeting) item.isMeeting = true;
+        if (s.activityType) item.activityType = s.activityType;
+        if (s.clientName) item.clientName = s.clientName;
+        if (s.details) item.details = s.details;
+        if (s.reminderMessage) item.reminderMessage = s.reminderMessage;
+        if (s.reminderLang) item.reminderLang = s.reminderLang;
+        if (s.startedAt) item.startedAt = s.startedAt;
+        return item;
+      });
 
       // 2. Upsert to Supabase planner_days if signed in
       if (supabaseClient && currentUserId && currentUserId !== "anonymous") {
@@ -4878,6 +4914,11 @@
   const meetingStep2 = document.getElementById('meeting-step-2');
   const meetingStep2SummaryText = document.getElementById('meeting-step2-summary-text');
   const meetingTitleInput = document.getElementById('meeting-title-input');
+  const meetingClientInput = document.getElementById('meeting-client-input');
+  const meetingDetailsInput = document.getElementById('meeting-details-input');
+  const meetingDetailsMicBtn = document.getElementById('meeting-details-mic-btn');
+  const meetingReminderMsgInput = document.getElementById('meeting-reminder-msg-input');
+  const meetingReminderMsgMicBtn = document.getElementById('meeting-reminder-msg-mic-btn');
   const meetingStartTimeInput = document.getElementById('meeting-start-time-input');
   const meetingStartMicBtn = document.getElementById('meeting-start-mic-btn');
   const meetingStartNowBtn = document.getElementById('meeting-start-now-btn');
@@ -4933,6 +4974,12 @@
   const meetingConfirmStart = document.getElementById('meeting-confirm-start');
   const meetingConfirmEnd = document.getElementById('meeting-confirm-end');
   const meetingConfirmDuration = document.getElementById('meeting-confirm-duration');
+  const meetingConfirmExtraBlock = document.getElementById('meeting-confirm-extra-block');
+  const meetingConfirmClientLabel = document.getElementById('meeting-confirm-client-label');
+  const meetingConfirmClient = document.getElementById('meeting-confirm-client');
+  const meetingConfirmDetailsLabel = document.getElementById('meeting-confirm-details-label');
+  const meetingConfirmDetails = document.getElementById('meeting-confirm-details');
+  const meetingConfirmReminderInfo = document.getElementById('meeting-confirm-reminder-info');
   const meetingConfirmResolutionBlock = document.getElementById('meeting-confirm-resolution-block');
   const meetingConfirmConflictSummary = document.getElementById('meeting-confirm-conflict-summary');
   const meetingConfirmDestLabel = document.getElementById('meeting-confirm-dest-label');
@@ -5059,6 +5106,14 @@
       if (typeof setMeetingAssistantLanguage === 'function') {
         setMeetingAssistantLanguage(langCode.startsWith('ta') ? 'ta' : 'en');
       }
+    } else if (activeVoiceTarget === 'meetingDetails' && meetingDetailsMicBtn) {
+      meetingDetailsMicBtn.classList.add('listening');
+    } else if (activeVoiceTarget === 'meetingReminderMsg' && meetingReminderMsgMicBtn) {
+      meetingReminderMsgMicBtn.classList.add('listening');
+    } else if (activeVoiceTarget === 'prTime' && typeof prTimeMicBtn !== 'undefined' && prTimeMicBtn) {
+      prTimeMicBtn.classList.add('listening');
+    } else if (activeVoiceTarget === 'prMessage' && typeof prMessageMicBtn !== 'undefined' && prMessageMicBtn) {
+      prMessageMicBtn.classList.add('listening');
     }
 
     openVoiceRecordingDialog();
@@ -5154,6 +5209,10 @@
     if (meetingRequestMicBtn) meetingRequestMicBtn.classList.remove('listening');
     if (meetingDurationMicBtn) meetingDurationMicBtn.classList.remove('listening');
     if (meetingStartMicBtn) meetingStartMicBtn.classList.remove('listening');
+    if (meetingDetailsMicBtn) meetingDetailsMicBtn.classList.remove('listening');
+    if (meetingReminderMsgMicBtn) meetingReminderMsgMicBtn.classList.remove('listening');
+    if (typeof prTimeMicBtn !== 'undefined' && prTimeMicBtn) prTimeMicBtn.classList.remove('listening');
+    if (typeof prMessageMicBtn !== 'undefined' && prMessageMicBtn) prMessageMicBtn.classList.remove('listening');
   }
 
   // Handle Review & Apply after speech is dictated
@@ -5184,6 +5243,33 @@
     }
     if (activeVoiceTarget === 'meetingStartTime') {
       handleMeetingStartVoiceInput(finalText);
+      return;
+    }
+    if (activeVoiceTarget === 'meetingDetails') {
+      if (meetingDetailsInput) {
+        meetingDetailsInput.value = finalText.trim();
+        meetingDetailsInput.focus();
+      }
+      return;
+    }
+    if (activeVoiceTarget === 'meetingReminderMsg') {
+      if (meetingReminderMsgInput) {
+        meetingReminderMsgInput.value = finalText.trim();
+        meetingReminderMsgInput.focus();
+      }
+      return;
+    }
+    if (activeVoiceTarget === 'prTime') {
+      if (typeof handlePersonalReminderTimeVoiceInput === 'function') {
+        handlePersonalReminderTimeVoiceInput(finalText);
+      }
+      return;
+    }
+    if (activeVoiceTarget === 'prMessage') {
+      if (typeof prMessageInput !== 'undefined' && prMessageInput) {
+        prMessageInput.value = finalText.trim();
+        prMessageInput.focus();
+      }
       return;
     }
 
@@ -6627,6 +6713,10 @@
     dateKey: getLocalDateKey(todayDate),
     requestRaw: '',
     title: 'Meeting',
+    clientName: '',
+    details: '',
+    reminderMessage: '',
+    reminderLang: 'en',
     durationMinutes: null,
     startMinutes: null,
     endMinutes: null,
@@ -7133,14 +7223,24 @@
     return true;
   }
 
-  function openMeetingAssistantDialog() {
+  function openMeetingAssistantDialog(initialDateKey = null) {
     hideMeetingStatusBanner();
-    const defaultDateKey = selectedDateKey || getLocalDateKey(todayDate);
+    const validDateKey = (typeof initialDateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(initialDateKey))
+      ? initialDateKey
+      : null;
+    const defaultDateKey = validDateKey || selectedDateKey || getLocalDateKey(todayDate);
+    const defaultLang = (typeof reminderSettings !== 'undefined' && reminderSettings && reminderSettings.defaultLang)
+      ? reminderSettings.defaultLang
+      : meetingAssistantLang;
 
     meetingDraft = {
       dateKey: defaultDateKey,
       requestRaw: '',
       title: 'Meeting',
+      clientName: '',
+      details: '',
+      reminderMessage: '',
+      reminderLang: defaultLang === 'ta' ? 'ta' : 'en',
       durationMinutes: null,
       startMinutes: null,
       endMinutes: null,
@@ -7149,12 +7249,16 @@
       conflictIndex: 0,
       resolutions: [],
     };
+    setMeetingAssistantLanguage(meetingDraft.reminderLang);
 
     if (meetingDateInput) meetingDateInput.value = defaultDateKey;
     if (meetingRequestInput) meetingRequestInput.value = '';
     if (meetingDurationInput) meetingDurationInput.value = '';
     if (meetingDurationBox) meetingDurationBox.style.display = 'none';
     if (meetingTitleInput) meetingTitleInput.value = 'Meeting';
+    if (meetingClientInput) meetingClientInput.value = '';
+    if (meetingDetailsInput) meetingDetailsInput.value = '';
+    if (meetingReminderMsgInput) meetingReminderMsgInput.value = '';
     if (meetingStartTimeInput) meetingStartTimeInput.value = '';
     if (meetingCalculatedBox) meetingCalculatedBox.style.display = 'none';
     if (meetingStep2ConflictNotice) meetingStep2ConflictNotice.style.display = 'none';
@@ -7538,6 +7642,31 @@
     if (meetingConfirmEnd) meetingConfirmEnd.textContent = eStr;
     if (meetingConfirmDuration) meetingConfirmDuration.textContent = durLabel;
 
+    // Show optional client, details, reminder language & custom reminder message
+    if (meetingConfirmExtraBlock) {
+      const hasClient = Boolean(meetingDraft.clientName);
+      const hasDetails = Boolean(meetingDraft.details);
+      const langName = (meetingDraft.reminderLang === 'ta') ? 'தமிழ் (Tamil)' : 'English';
+      const msgPreview = meetingDraft.reminderMessage
+        ? `"${meetingDraft.reminderMessage}" (${langName})`
+        : `Auto voice reminder (${langName})`;
+
+      if (meetingConfirmClientLabel) meetingConfirmClientLabel.style.display = hasClient ? 'block' : 'none';
+      if (meetingConfirmClient) {
+        meetingConfirmClient.style.display = hasClient ? 'block' : 'none';
+        meetingConfirmClient.textContent = meetingDraft.clientName || '';
+      }
+      if (meetingConfirmDetailsLabel) meetingConfirmDetailsLabel.style.display = hasDetails ? 'block' : 'none';
+      if (meetingConfirmDetails) {
+        meetingConfirmDetails.style.display = hasDetails ? 'block' : 'none';
+        meetingConfirmDetails.textContent = meetingDraft.details || '';
+      }
+      if (meetingConfirmReminderInfo) {
+        meetingConfirmReminderInfo.textContent = msgPreview;
+      }
+      meetingConfirmExtraBlock.style.display = 'block';
+    }
+
     // Show conflict resolution details if conflicts existed
     const resolutions = meetingDraft.resolutions || [];
     if (meetingConfirmResolutionBlock) {
@@ -7590,6 +7719,10 @@
     setMeetingError(meetingStep2Error, '');
     const customTitle = meetingTitleInput ? meetingTitleInput.value.trim() : '';
     meetingDraft.title = customTitle || meetingDraft.title || 'Meeting';
+    meetingDraft.clientName = meetingClientInput ? meetingClientInput.value.trim() : '';
+    meetingDraft.details = meetingDetailsInput ? meetingDetailsInput.value.trim() : '';
+    meetingDraft.reminderMessage = meetingReminderMsgInput ? meetingReminderMsgInput.value.trim() : '';
+    meetingDraft.reminderLang = meetingAssistantLang === 'ta' ? 'ta' : 'en';
 
     const rawStart = meetingStartTimeInput ? meetingStartTimeInput.value.trim() : '';
     if (!rawStart) {
@@ -7715,6 +7848,13 @@
         text: mTitle,
         status: 'NONE',
         markedAt: null,
+        isMeeting: true,
+        activityType: 'meeting',
+        clientName: meetingDraft.clientName || null,
+        details: meetingDraft.details || null,
+        reminderMessage: meetingDraft.reminderMessage || null,
+        reminderLang: meetingDraft.reminderLang || meetingAssistantLang || 'en',
+        startedAt: null,
       };
       cleanedSlots.push(meetingSlot);
 
@@ -7775,6 +7915,9 @@
           updateHomeUnfinishedBanner();
         }
         checkInAppReminders();
+      }
+      if (typeof runReminderAndOverrunEngine === 'function') {
+        runReminderAndOverrunEngine();
       }
       if (views.summary && views.summary.classList.contains('active') && selectedDateKey === dateKey) {
         renderSummaryView();
@@ -8010,6 +8153,16 @@
   if (meetingConfirmSaveBtn) {
     meetingConfirmSaveBtn.addEventListener('click', confirmAndSaveMeeting);
   }
+  if (meetingDetailsMicBtn) {
+    meetingDetailsMicBtn.addEventListener('click', () => {
+      openVoiceLangDialog('meetingDetails');
+    });
+  }
+  if (meetingReminderMsgMicBtn) {
+    meetingReminderMsgMicBtn.addEventListener('click', () => {
+      openVoiceLangDialog('meetingReminderMsg');
+    });
+  }
 
   // Conflict Resolution Option Listeners
   if (meetingConflictOptMoveBtn) {
@@ -8059,10 +8212,1955 @@
     meetingConflictCancelConfirmBtn.addEventListener('click', confirmConflictCancelOption);
   }
 
+  // =========================================================================
+  // FEATURE: AI PERSONAL VOICE REMINDER ASSISTANT, MEETING OVERRUN MANAGEMENT,
+  // NEXT WORK VOICE REMINDER & WEBSITE-CLOSED WEB PUSH NOTIFICATIONS
+  // =========================================================================
+
+  // --- DOM Elements: Reminders Button & Active / Next Work Banners ---
+  const btnTopReminders = document.getElementById('btn-top-reminders');
+  const voiceActiveReminderCard = document.getElementById('voice-active-reminder-card');
+  const voiceActiveReminderType = document.getElementById('voice-active-reminder-type');
+  const voiceActiveReminderTime = document.getElementById('voice-active-reminder-time');
+  const voiceActiveReminderTitle = document.getElementById('voice-active-reminder-title');
+  const voiceActiveReminderClient = document.getElementById('voice-active-reminder-client');
+  const voiceActiveReminderMessage = document.getElementById('voice-active-reminder-message');
+  const vrStartWorkBtn = document.getElementById('vr-start-work-btn');
+  const vrStopVoiceBtn = document.getElementById('vr-stop-voice-btn');
+  const vrSnoozeBtn = document.getElementById('vr-snooze-btn');
+  const vrCompleteBtn = document.getElementById('vr-complete-btn');
+  const vrDismissBtn = document.getElementById('vr-dismiss-btn');
+
+  const nextWorkBanner = document.getElementById('next-work-banner');
+  const nextWorkBannerTime = document.getElementById('next-work-banner-time');
+  const nextWorkBannerTitle = document.getElementById('next-work-banner-title');
+  const nextWorkBannerDetails = document.getElementById('next-work-banner-details');
+  const nwStartWorkBtn = document.getElementById('nw-start-work-btn');
+  const nwSnoozeBtn = document.getElementById('nw-snooze-btn');
+  const nwCompleteBtn = document.getElementById('nw-complete-btn');
+  const nwDismissBtn = document.getElementById('nw-dismiss-btn');
+
+  // --- DOM Elements: Meeting Overrun Management Modal ---
+  const meetingOverrunDialog = document.getElementById('meeting-overrun-dialog');
+  const overrunCloseBtn = document.getElementById('overrun-close-btn');
+  const overrunMeetingTitle = document.getElementById('overrun-meeting-title');
+  const overrunMeetingRange = document.getElementById('overrun-meeting-range');
+  const overrunChoicePanel = document.getElementById('overrun-choice-panel');
+  const overrunYesBtn = document.getElementById('overrun-yes-btn');
+  const overrunNoBtn = document.getElementById('overrun-no-btn');
+  const overrunYesPanel = document.getElementById('overrun-yes-panel');
+  const overrunActualEndInput = document.getElementById('overrun-actual-end-input');
+  const overrunNowBtn = document.getElementById('overrun-now-btn');
+  const overrunPreviewContainer = document.getElementById('overrun-preview-container');
+  const overrunPreviewList = document.getElementById('overrun-preview-list');
+  const overrunErrorBanner = document.getElementById('overrun-error-banner');
+  const overrunBackBtn = document.getElementById('overrun-back-btn');
+  const overrunCancelBtn = document.getElementById('overrun-cancel-btn');
+  const overrunConfirmRevisedBtn = document.getElementById('overrun-confirm-revised-btn');
+
+  // --- DOM Elements: AI Voice Reminders & Settings Dialog ---
+  const voiceRemindersDialog = document.getElementById('voice-reminders-dialog');
+  const vrEnableAudioTopBtn = document.getElementById('vr-enable-audio-top-btn');
+  const voiceRemindersCloseBtn = document.getElementById('voice-reminders-close-btn');
+  const vrTabBtnPersonal = document.getElementById('vr-tab-btn-personal');
+  const vrTabBtnSettings = document.getElementById('vr-tab-btn-settings');
+  const vrTabPanelPersonal = document.getElementById('vr-tab-panel-personal');
+  const vrTabPanelSettings = document.getElementById('vr-tab-panel-settings');
+
+  const prTypeSelect = document.getElementById('pr-type-select');
+  const prLangSelect = document.getElementById('pr-lang-select');
+  const prTitleInput = document.getElementById('pr-title-input');
+  const prDateInput = document.getElementById('pr-date-input');
+  const prTimeInput = document.getElementById('pr-time-input');
+  const prTimeNowBtn = document.getElementById('pr-time-now-btn');
+  const prTimeMicBtn = document.getElementById('pr-time-mic-btn');
+  const prClientInput = document.getElementById('pr-client-input');
+  const prDetailsInput = document.getElementById('pr-details-input');
+  const prMessageInput = document.getElementById('pr-message-input');
+  const prMessageMicBtn = document.getElementById('pr-message-mic-btn');
+  const prFormError = document.getElementById('pr-form-error');
+  const prFormSuccess = document.getElementById('pr-form-success');
+  const prSaveBtn = document.getElementById('pr-save-btn');
+  const personalRemindersList = document.getElementById('personal-reminders-list');
+
+  const settingVoiceToggle = document.getElementById('setting-voice-toggle');
+  const settingPushToggle = document.getElementById('setting-push-toggle');
+  const settingDefaultLang = document.getElementById('setting-default-lang');
+  const settingPermissionStatus = document.getElementById('setting-permission-status');
+  const settingTimezoneInfo = document.getElementById('setting-timezone-info');
+  const settingBlockedInstructions = document.getElementById('setting-blocked-instructions');
+  const settingTestVoiceBtn = document.getElementById('setting-test-voice-btn');
+  const settingDoneBtn = document.getElementById('setting-done-btn');
+
+  // --- Reminder Engine State & User-Scoped Storage Helpers ---
+  function getDetectedTimezone() {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    } catch (e) {
+      return 'UTC';
+    }
+  }
+
+  function createDefaultReminderSettings() {
+    return {
+      voiceEnabled: true,
+      pushEnabled: false,
+      defaultLang: 'en',
+      timezone: getDetectedTimezone(),
+      updatedAt: getIsoTimestamp(),
+    };
+  }
+
+  function createDefaultReminderRuntime() {
+    return {
+      dateKey: getLocalDateKey(todayDate),
+      triggeredKeys: {},       // triggerKey -> timestamp
+      dismissedKeys: {},       // triggerKey -> timestamp
+      startedKeys: {},         // triggerKey -> timestamp
+      snoozedUntil: {},        // triggerKey -> ms timestamp
+      overrunHandledKeys: {},  // overrunKey -> timestamp
+      overrunSnoozedUntil: {}, // overrunKey -> ms timestamp
+      nextWorkAnnouncedKeys: {}, // nextWorkKey -> timestamp
+    };
+  }
+
+  let reminderSettings = createDefaultReminderSettings();
+  let personalReminders = [];
+  let reminderRuntime = createDefaultReminderRuntime();
+  let swRegistration = null;
+  let audioUnlocked = false;
+  let lastAudioBlocked = false;
+  let activeReminderContext = null; // currently shown card in #voice-active-reminder-card
+  let activeVoiceRepeatTimer = null;
+  let activeNextWorkContext = null; // currently shown item in #next-work-banner
+  let overrunDraft = null;          // currently open meeting overrun state
+  let reminderEngineIntervalId = null;
+
+  function getReminderSettingsStorageKey() {
+    return `dailyPlanner:reminderSettings:${currentUserId || 'anonymous'}`;
+  }
+
+  function getPersonalRemindersStorageKey() {
+    return `dailyPlanner:reminders:${currentUserId || 'anonymous'}`;
+  }
+
+  function getReminderRuntimeStorageKey() {
+    return `dailyPlanner:reminderRuntime:${currentUserId || 'anonymous'}`;
+  }
+
+  function loadReminderStateFromLocalStorage() {
+    const todayStr = getLocalDateKey(todayDate);
+    try {
+      const rawSettings = localStorage.getItem(getReminderSettingsStorageKey());
+      if (rawSettings) {
+        const parsed = JSON.parse(rawSettings);
+        reminderSettings = {
+          ...createDefaultReminderSettings(),
+          ...(parsed && typeof parsed === 'object' ? parsed : {}),
+          timezone: (parsed && parsed.timezone) || getDetectedTimezone(),
+        };
+      } else {
+        reminderSettings = createDefaultReminderSettings();
+      }
+    } catch (e) {
+      reminderSettings = createDefaultReminderSettings();
+    }
+
+    try {
+      const rawPr = localStorage.getItem(getPersonalRemindersStorageKey());
+      if (rawPr) {
+        const parsed = JSON.parse(rawPr);
+        personalReminders = Array.isArray(parsed) ? parsed : [];
+      } else {
+        personalReminders = [];
+      }
+    } catch (e) {
+      personalReminders = [];
+    }
+
+    try {
+      const rawRuntime = localStorage.getItem(getReminderRuntimeStorageKey());
+      if (rawRuntime) {
+        const parsed = JSON.parse(rawRuntime);
+        if (parsed && parsed.dateKey === todayStr) {
+          reminderRuntime = {
+            ...createDefaultReminderRuntime(),
+            ...parsed,
+            triggeredKeys: parsed.triggeredKeys || {},
+            dismissedKeys: parsed.dismissedKeys || {},
+            startedKeys: parsed.startedKeys || {},
+            snoozedUntil: parsed.snoozedUntil || {},
+            overrunHandledKeys: parsed.overrunHandledKeys || {},
+            overrunSnoozedUntil: parsed.overrunSnoozedUntil || {},
+            nextWorkAnnouncedKeys: parsed.nextWorkAnnouncedKeys || {},
+          };
+        } else {
+          reminderRuntime = createDefaultReminderRuntime();
+          saveReminderRuntimeToLocalStorage();
+        }
+      } else {
+        reminderRuntime = createDefaultReminderRuntime();
+      }
+    } catch (e) {
+      reminderRuntime = createDefaultReminderRuntime();
+    }
+  }
+
+  function saveReminderSettingsToLocalStorage() {
+    try {
+      localStorage.setItem(getReminderSettingsStorageKey(), JSON.stringify(reminderSettings));
+    } catch (e) {}
+  }
+
+  function savePersonalRemindersToLocalStorage() {
+    try {
+      localStorage.setItem(getPersonalRemindersStorageKey(), JSON.stringify(personalReminders));
+    } catch (e) {}
+  }
+
+  function saveReminderRuntimeToLocalStorage() {
+    try {
+      localStorage.setItem(getReminderRuntimeStorageKey(), JSON.stringify(reminderRuntime));
+    } catch (e) {}
+  }
+
+  function isSlotMeetingType(slot) {
+    if (!slot) return false;
+    if (slot.isMeeting === true || slot.activityType === 'meeting') return true;
+    if (typeof slot.id === 'string' && slot.id.startsWith('meeting-')) return true;
+    const text = (slot.taskText || slot.text || '').trim();
+    return /\bmeeting\b/i.test(text);
+  }
+
+  function parseHmTimeStrToMinutes(timeStr) {
+    if (!timeStr || typeof timeStr !== 'string') return null;
+    const m = timeStr.trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return null;
+    const hh = parseInt(m[1], 10);
+    const mm = parseInt(m[2], 10);
+    if (isNaN(hh) || isNaN(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+    return hh * 60 + mm;
+  }
+
+  function formatMinutesToHm24(totalMinutes) {
+    const clamped = Math.max(0, Math.min(1439, Math.round(totalMinutes)));
+    const hh = Math.floor(clamped / 60);
+    const mm = clamped % 60;
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  }
+
+  // --- Bilingual Voice Message Builder & Speech Engine ---
+  function buildBilingualReminderSpeechText({
+    kind = 'task', // 'meeting' | 'task' | 'personal' | 'next' | 'overrun'
+    title = '',
+    clientName = '',
+    details = '',
+    customMessage = '',
+    startMin = null,
+    endMin = null,
+    lang = 'en',
+  }) {
+    const isTa = lang === 'ta';
+    if (customMessage && customMessage.trim()) {
+      const cleanCustom = customMessage.trim();
+      if (clientName && !cleanCustom.toLowerCase().includes(clientName.toLowerCase())) {
+        return isTa
+          ? `${cleanCustom}. நபர்: ${clientName}.`
+          : `${cleanCustom}. With ${clientName}.`;
+      }
+      return cleanCustom;
+    }
+
+    const startStr = typeof startMin === 'number' ? formatMinutesTo12Hour(startMin) : '';
+    const endStr = typeof endMin === 'number' ? formatMinutesTo12Hour(endMin) : '';
+
+    if (kind === 'next') {
+      if (isTa) {
+        return startStr && endStr
+          ? `அடுத்து ${startStr} முதல் ${endStr} வரை ${title || 'அடுத்த வேலை'} உள்ளது.`
+          : `அடுத்த வேலை: ${title || 'திட்டமிடப்பட்ட வேலை'}.`;
+      }
+      return startStr && endStr
+        ? `Next, you have ${title || 'your next task'} from ${startStr} to ${endStr}.`
+        : `Up next: ${title || 'your next scheduled task'}.`;
+    }
+
+    if (kind === 'overrun') {
+      if (isTa) {
+        return `${endStr || 'இப்போது'} ${title || 'மீட்டிங்'} முடிவடைய வேண்டிய நேரம். மீட்டிங் முடிந்துவிட்டதா?`;
+      }
+      return `Your scheduled ${title || 'meeting'} ended at ${endStr || 'this time'}. Has the meeting ended yet?`;
+    }
+
+    if (kind === 'meeting') {
+      if (isTa) {
+        const who = clientName ? ` ${clientName} உடன்` : '';
+        const what = details ? ` விவரம்: ${details}.` : '';
+        return `வணக்கம், இப்போது உங்களுக்கு${who} ${title || 'மீட்டிங்'} உள்ளது.${what}`;
+      }
+      const who = clientName ? ` with ${clientName}` : '';
+      const what = details ? `. Details: ${details}` : '';
+      return `Hi, you have a meeting now: ${title || 'Meeting'}${who}${what}.`;
+    }
+
+    // task or personal
+    if (isTa) {
+      const who = clientName ? ` (${clientName})` : '';
+      return `நினைவூட்டல்: இப்போது ${title || 'உங்கள் வேலை'}${who} நேரம்.`;
+    }
+    const who = clientName ? ` with ${clientName}` : '';
+    return `Reminder: it's time for ${title || 'your scheduled task'}${who}.`;
+  }
+
+  function updateVoiceAudioUnlockUI() {
+    if (!vrEnableAudioTopBtn) return;
+    if (lastAudioBlocked && reminderSettings.voiceEnabled) {
+      vrEnableAudioTopBtn.style.display = 'inline-flex';
+      vrEnableAudioTopBtn.textContent = '🔇 Tap to Enable Voice Audio';
+    } else if (!audioUnlocked && reminderSettings.voiceEnabled) {
+      vrEnableAudioTopBtn.style.display = 'inline-flex';
+      vrEnableAudioTopBtn.textContent = '🔊 Unlock Voice Audio';
+    } else {
+      vrEnableAudioTopBtn.style.display = 'none';
+    }
+  }
+
+  function speakVoiceReminderText(text, lang = 'en') {
+    if (!reminderSettings.voiceEnabled) return false;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      const targetLang = lang === 'ta' ? 'ta-IN' : 'en-US';
+      utter.lang = targetLang;
+      utter.rate = 0.98;
+
+      const voices = typeof window.speechSynthesis.getVoices === 'function'
+        ? window.speechSynthesis.getVoices()
+        : [];
+      if (voices && voices.length > 0) {
+        const prefix = lang === 'ta' ? 'ta' : 'en';
+        const match = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(prefix));
+        if (match) utter.voice = match;
+      }
+
+      utter.onstart = () => {
+        audioUnlocked = true;
+        lastAudioBlocked = false;
+        updateVoiceAudioUnlockUI();
+      };
+      utter.onerror = (ev) => {
+        if (ev && (ev.error === 'not-allowed' || ev.error === 'interrupted')) {
+          if (ev.error === 'not-allowed') {
+            lastAudioBlocked = true;
+            updateVoiceAudioUnlockUI();
+          }
+        }
+      };
+
+      window.speechSynthesis.speak(utter);
+      audioUnlocked = true;
+      return true;
+    } catch (err) {
+      console.warn('Voice synthesis playback failed or blocked by browser:', err);
+      lastAudioBlocked = true;
+      updateVoiceAudioUnlockUI();
+      return false;
+    }
+  }
+
+  function unlockVoiceAudio(playSample = false) {
+    audioUnlocked = true;
+    lastAudioBlocked = false;
+    updateVoiceAudioUnlockUI();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.resume();
+        if (playSample) {
+          const sampleText = reminderSettings.defaultLang === 'ta'
+            ? 'வணக்கம்! குரல் நினைவூட்டல் இப்போது தயாராக உள்ளது.'
+            : 'Voice reminders are active and ready.';
+          speakVoiceReminderText(sampleText, reminderSettings.defaultLang);
+        } else {
+          const silentUtter = new SpeechSynthesisUtterance(' ');
+          silentUtter.volume = 0;
+          window.speechSynthesis.speak(silentUtter);
+        }
+      } catch (e) {}
+    }
+  }
+
+  function stopActiveReminderVoice() {
+    if (activeVoiceRepeatTimer) {
+      clearInterval(activeVoiceRepeatTimer);
+      activeVoiceRepeatTimer = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+    }
+  }
+
+  function hideActiveReminderCard() {
+    stopActiveReminderVoice();
+    activeReminderContext = null;
+    if (voiceActiveReminderCard) {
+      voiceActiveReminderCard.style.display = 'none';
+    }
+  }
+
+  // Trigger desktop / OS notification through active Service Worker when Push is enabled & permitted
+  async function showLocalPushNotificationViaSw(title, body, dataPayload = {}) {
+    if (!reminderSettings.pushEnabled) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    try {
+      const reg = swRegistration || (navigator.serviceWorker ? await navigator.serviceWorker.getRegistration('./sw.js') : null);
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, {
+          body,
+          tag: dataPayload.tag || 'daily-planner-reminder',
+          renotify: true,
+          requireInteraction: true,
+          data: {
+            url: window.location.pathname || './index.html',
+            ...dataPayload,
+          },
+        });
+        return;
+      }
+      new Notification(title, { body, tag: dataPayload.tag || 'daily-planner-reminder' });
+    } catch (e) {
+      console.warn('Local push notification failed:', e);
+    }
+  }
+
+  function showActiveReminderCard(ctx) {
+    activeReminderContext = ctx;
+    if (!voiceActiveReminderCard) return;
+
+    if (voiceActiveReminderType) {
+      if (ctx.kind === 'meeting') voiceActiveReminderType.textContent = '📅 Meeting Reminder';
+      else if (ctx.kind === 'personal') voiceActiveReminderType.textContent = '🔔 Personal Voice Reminder';
+      else voiceActiveReminderType.textContent = '⏰ Scheduled Task Reminder';
+    }
+    if (voiceActiveReminderTime) {
+      voiceActiveReminderTime.textContent = ctx.timeDisplay || '';
+    }
+    if (voiceActiveReminderTitle) {
+      voiceActiveReminderTitle.textContent = ctx.title || 'Scheduled Activity';
+    }
+    if (voiceActiveReminderClient) {
+      const extraParts = [];
+      if (ctx.clientName) extraParts.push(`With: ${ctx.clientName}`);
+      if (ctx.details) extraParts.push(ctx.details);
+      if (extraParts.length > 0) {
+        voiceActiveReminderClient.textContent = extraParts.join(' · ');
+        voiceActiveReminderClient.style.display = 'block';
+      } else {
+        voiceActiveReminderClient.textContent = '';
+        voiceActiveReminderClient.style.display = 'none';
+      }
+    }
+    if (voiceActiveReminderMessage) {
+      voiceActiveReminderMessage.textContent = ctx.spokenText || '';
+    }
+
+    if (vrStartWorkBtn) {
+      vrStartWorkBtn.textContent = ctx.kind === 'meeting' ? '▶ Join / Start Meeting' : '▶ Start Work';
+    }
+    if (vrStopVoiceBtn) {
+      vrStopVoiceBtn.style.display = reminderSettings.voiceEnabled ? 'inline-flex' : 'none';
+    }
+
+    voiceActiveReminderCard.style.display = 'flex';
+
+    // Speak immediately and repeat every 5 minutes until Start Work / Stop Voice / Snooze / Complete / Dismiss
+    stopActiveReminderVoice();
+    if (reminderSettings.voiceEnabled) {
+      speakVoiceReminderText(ctx.spokenText, ctx.lang || reminderSettings.defaultLang);
+      activeVoiceRepeatTimer = setInterval(() => {
+        if (!activeReminderContext || activeReminderContext.triggerKey !== ctx.triggerKey) {
+          stopActiveReminderVoice();
+          return;
+        }
+        const nowMs = Date.now();
+        if (reminderRuntime.snoozedUntil[ctx.triggerKey] && nowMs < reminderRuntime.snoozedUntil[ctx.triggerKey]) {
+          return;
+        }
+        if (reminderRuntime.startedKeys[ctx.triggerKey] || reminderRuntime.dismissedKeys[ctx.triggerKey]) {
+          stopActiveReminderVoice();
+          return;
+        }
+        speakVoiceReminderText(ctx.spokenText, ctx.lang || reminderSettings.defaultLang);
+      }, 5 * 60 * 1000);
+    }
+
+    // Show Web Push / desktop notification if tab is in background
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      showLocalPushNotificationViaSw(
+        ctx.kind === 'meeting' ? `Meeting Now: ${ctx.title}` : `Reminder: ${ctx.title}`,
+        ctx.spokenText,
+        { tag: ctx.triggerKey, type: ctx.kind, reminderId: ctx.personalReminderId || null, dateKey: ctx.dateKey }
+      );
+    }
+  }
+
+  // --- Supabase Sync & Fallback for New Tables (user_reminder_settings, personal_reminders, push_subscriptions) ---
+  async function loadPersonalRemindersAndSettings() {
+    loadReminderStateFromLocalStorage();
+    updateVoiceAudioUnlockUI();
+
+    if (!supabaseClient || !currentUserId || currentUserId === 'anonymous') {
+      return;
+    }
+
+    // 1. Fetch user_reminder_settings
+    try {
+      const { data, error } = await supabaseClient
+        .from('user_reminder_settings')
+        .select('*')
+        .eq('user_id', currentUserId)
+        .maybeSingle();
+
+      if (!error && data) {
+        reminderSettings = {
+          voiceEnabled: data.voice_enabled !== false,
+          pushEnabled: Boolean(data.push_enabled),
+          defaultLang: data.preferred_lang === 'ta' ? 'ta' : 'en',
+          timezone: data.timezone || getDetectedTimezone(),
+          updatedAt: data.updated_at || getIsoTimestamp(),
+        };
+        saveReminderSettingsToLocalStorage();
+      }
+    } catch (e) {
+      console.warn('user_reminder_settings fetch fallback to localStorage:', e);
+    }
+
+    // 2. Fetch personal_reminders
+    try {
+      const { data, error } = await supabaseClient
+        .from('personal_reminders')
+        .select('*')
+        .eq('user_id', currentUserId)
+        .order('reminder_date', { ascending: true })
+        .order('time_minutes', { ascending: true });
+
+      if (!error && Array.isArray(data)) {
+        const remoteMapped = data.map((row) => ({
+          id: row.id,
+          type: row.activity_type || 'personal',
+          title: row.title || '',
+          reminderDate: row.reminder_date,
+          reminderTime: typeof row.time_minutes === 'number' ? formatMinutesToHm24(row.time_minutes) : '09:00',
+          clientName: row.client_name || '',
+          details: row.details || '',
+          customMessage: row.custom_message || '',
+          language: row.lang === 'ta' ? 'ta' : 'en',
+          status: row.status === 'COMPLETED' ? 'completed' : row.status === 'CANCELLED' ? 'cancelled' : 'pending',
+          snoozedUntil: typeof row.snoozed_until === 'number' ? row.snoozed_until : null,
+          lastTriggeredAt: row.notified_at || null,
+          updatedAt: row.updated_at || row.created_at || getIsoTimestamp(),
+        }));
+        const byId = new Map();
+        remoteMapped.forEach((r) => byId.set(r.id, r));
+        personalReminders.forEach((l) => { if (!byId.has(l.id)) byId.set(l.id, l); });
+        personalReminders = Array.from(byId.values());
+        savePersonalRemindersToLocalStorage();
+      }
+    } catch (e) {
+      console.warn('personal_reminders fetch fallback to localStorage:', e);
+    }
+  }
+
+  async function syncReminderSettingsToSupabase() {
+    reminderSettings.timezone = getDetectedTimezone();
+    reminderSettings.updatedAt = getIsoTimestamp();
+    saveReminderSettingsToLocalStorage();
+
+    if (!supabaseClient || !currentUserId || currentUserId === 'anonymous') return;
+    try {
+      await supabaseClient
+        .from('user_reminder_settings')
+        .upsert({
+          user_id: currentUserId,
+          voice_enabled: Boolean(reminderSettings.voiceEnabled),
+          push_enabled: Boolean(reminderSettings.pushEnabled),
+          preferred_lang: reminderSettings.defaultLang === 'ta' ? 'ta' : 'en',
+          timezone: reminderSettings.timezone,
+          updated_at: reminderSettings.updatedAt,
+        }, { onConflict: 'user_id' });
+    } catch (e) {
+      console.warn('Could not sync user_reminder_settings to Supabase (saved locally):', e);
+    }
+  }
+
+  async function syncPersonalReminderToSupabase(item) {
+    if (!supabaseClient || !currentUserId || currentUserId === 'anonymous' || !item) return false;
+    try {
+      const timeMins = parseHmTimeStrToMinutes(item.reminderTime);
+      const dbStatus = (item.status === 'completed' || item.status === 'COMPLETED')
+        ? 'COMPLETED'
+        : (item.status === 'cancelled' || item.status === 'CANCELLED')
+          ? 'CANCELLED'
+          : 'NONE';
+      const snoozeMs = typeof item.snoozedUntil === 'number'
+        ? item.snoozedUntil
+        : (item.snoozedUntil ? Date.parse(item.snoozedUntil) || null : null);
+
+      const payload = {
+        id: String(item.id),
+        user_id: currentUserId,
+        activity_type: item.type || 'personal',
+        title: item.title,
+        reminder_date: item.reminderDate,
+        time_minutes: timeMins !== null ? timeMins : 540,
+        client_name: item.clientName || '',
+        details: item.details || '',
+        custom_message: item.customMessage || '',
+        lang: item.language === 'ta' ? 'ta' : 'en',
+        status: dbStatus,
+        snoozed_until: snoozeMs,
+        notified_at: item.lastTriggeredAt || null,
+        updated_at: getIsoTimestamp(),
+      };
+
+      await supabaseClient
+        .from('personal_reminders')
+        .upsert(payload, { onConflict: 'user_id,id' });
+      return true;
+    } catch (e) {
+      console.warn('Could not sync personal_reminder to Supabase (saved locally):', e);
+    }
+    return false;
+  }
+
+  async function deletePersonalReminderFromSupabase(id) {
+    if (!supabaseClient || !currentUserId || currentUserId === 'anonymous') return;
+    try {
+      await supabaseClient
+        .from('personal_reminders')
+        .delete()
+        .eq('id', String(id))
+        .eq('user_id', currentUserId);
+    } catch (e) {
+      console.warn('Could not delete personal_reminder from Supabase:', e);
+    }
+  }
+
+  // --- Service Worker & Web Push Subscription ---
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; ++i) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  }
+
+  function getConfiguredVapidPublicKey() {
+    if (typeof VAPID_PUBLIC_KEY !== 'undefined' && VAPID_PUBLIC_KEY) return String(VAPID_PUBLIC_KEY).trim();
+    if (typeof window !== 'undefined' && window.DAILY_PLANNER_VAPID_PUBLIC_KEY) {
+      return String(window.DAILY_PLANNER_VAPID_PUBLIC_KEY).trim();
+    }
+    return '';
+  }
+
+  async function registerServiceWorkerForPush() {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
+    if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+      return null;
+    }
+    try {
+      swRegistration = await navigator.serviceWorker.register('./sw.js');
+      // Listen for notification action clicks from sw.js when tab opens or is active
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        if (!event || !event.data) return;
+        if (event.data.type === 'PUSH_NOTIFICATION_ACTION') {
+          runReminderAndOverrunEngine();
+        }
+      });
+      return swRegistration;
+    } catch (e) {
+      console.warn('Service worker registration failed:', e);
+      return null;
+    }
+  }
+
+  async function subscribeUserToWebPush() {
+    if (typeof Notification === 'undefined') {
+      return { ok: false, reason: 'Notifications are not supported in this browser.' };
+    }
+
+    let perm = Notification.permission;
+    if (perm === 'default') {
+      perm = await Notification.requestPermission();
+    }
+    updateReminderSettingsUI();
+
+    if (perm !== 'granted') {
+      return { ok: false, reason: 'Notification permission was denied or dismissed.' };
+    }
+
+    const reg = swRegistration || (await registerServiceWorkerForPush());
+    if (!reg || !reg.pushManager) {
+      return { ok: true, warning: 'Browser permission granted. Service Worker active where HTTPS/localhost is used.' };
+    }
+
+    const vapidKey = getConfiguredVapidPublicKey();
+    if (!vapidKey) {
+      return {
+        ok: true,
+        warning: 'Browser notifications enabled while open. Add your VAPID_PUBLIC_KEY in supabase-config.js and deploy the Edge Function for pushes when the browser is completely closed.'
+      };
+    }
+
+    try {
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(vapidKey),
+        });
+      }
+      const subJson = sub.toJSON ? sub.toJSON() : JSON.parse(JSON.stringify(sub));
+      if (supabaseClient && currentUserId && currentUserId !== 'anonymous') {
+        await supabaseClient
+          .from('push_subscriptions')
+          .upsert({
+            user_id: currentUserId,
+            endpoint: subJson.endpoint,
+            subscription: subJson,
+            timezone: getDetectedTimezone(),
+            enabled: true,
+            updated_at: getIsoTimestamp(),
+          }, { onConflict: 'user_id,endpoint' });
+      }
+      return { ok: true, subscribed: true };
+    } catch (err) {
+      console.warn('Web Push subscription error:', err);
+      return { ok: true, warning: 'Browser notification enabled; server Web Push subscription could not complete yet.' };
+    }
+  }
+
+  async function unsubscribeUserFromWebPush() {
+    try {
+      const reg = swRegistration || (navigator.serviceWorker ? await navigator.serviceWorker.getRegistration('./sw.js') : null);
+      if (reg && reg.pushManager) {
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          const endpoint = sub.endpoint;
+          await sub.unsubscribe();
+          if (supabaseClient && currentUserId && currentUserId !== 'anonymous' && endpoint) {
+            await supabaseClient.from('push_subscriptions').delete().eq('endpoint', endpoint).eq('user_id', currentUserId);
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Unsubscribe error:', e);
+    }
+  }
+
+  function updateReminderSettingsUI() {
+    if (settingVoiceToggle) settingVoiceToggle.checked = Boolean(reminderSettings.voiceEnabled);
+    if (settingPushToggle) settingPushToggle.checked = Boolean(reminderSettings.pushEnabled);
+    if (settingDefaultLang) settingDefaultLang.value = reminderSettings.defaultLang === 'ta' ? 'ta' : 'en';
+    if (settingTimezoneInfo) settingTimezoneInfo.textContent = getDetectedTimezone();
+
+    const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+    if (settingPermissionStatus) {
+      if (perm === 'granted') {
+        const vapidKey = getConfiguredVapidPublicKey();
+        settingPermissionStatus.textContent = vapidKey
+          ? 'Allowed (Web Push Subscription Ready)'
+          : 'Allowed (Set VAPID Public Key in supabase-config.js for closed-browser push)';
+        settingPermissionStatus.style.color = '#16a34a';
+      } else if (perm === 'denied') {
+        settingPermissionStatus.textContent = 'Blocked in Browser Settings';
+        settingPermissionStatus.style.color = '#dc2626';
+      } else if (perm === 'default') {
+        settingPermissionStatus.textContent = 'Not Requested Yet';
+        settingPermissionStatus.style.color = 'var(--slate-600)';
+      } else {
+        settingPermissionStatus.textContent = 'Not Supported in This Browser';
+        settingPermissionStatus.style.color = '#d97706';
+      }
+    }
+    if (settingBlockedInstructions) {
+      settingBlockedInstructions.style.display = perm === 'denied' ? 'block' : 'none';
+    }
+  }
+
+  // --- Helper: Save Slot Update Back to Planner & Views ---
+  async function persistTodaySlotsAndRefreshViews(dateKey) {
+    saveToLocalStorage();
+    if (dateKey === getLocalDateKey(todayDate)) {
+      cachedTodaySlots = getTodayWorkProgressSlots();
+      if (views.home && views.home.classList.contains('active')) {
+        renderTodayWorkProgressInPlace();
+        updateHomeUnfinishedBanner();
+      }
+    }
+    if (views.summary && views.summary.classList.contains('active') && selectedDateKey === dateKey) {
+      renderSummaryView();
+    }
+    if (views.upcomingSchedule && views.upcomingSchedule.classList.contains('active')) {
+      loadAndRenderPageASavedDates();
+    }
+    if (views.upcomingEventDetails && views.upcomingEventDetails.classList.contains('active') && pageCSelectedDateKey === dateKey) {
+      openUpcomingEventDetailsPageC(dateKey);
+    }
+    if (supabaseClient && currentUserId && currentUserId !== 'anonymous') {
+      try {
+        await syncDayToSupabase(dateKey, true);
+      } catch (e) {
+        console.warn('Background reminder slot Supabase sync deferred:', e);
+      }
+    }
+  }
+
+  // --- Next Work Voice Reminder Engine ---
+  function findNextUpcomingSlotForToday(excludeSlotId = null, excludeSlotIdx = -1) {
+    const todayStr = getLocalDateKey(todayDate);
+    const dayData = state.days[todayStr];
+    if (!dayData || !Array.isArray(dayData.slots)) return null;
+
+    const now = new Date();
+    const currentMins = now.getHours() * 60 + now.getMinutes();
+
+    let best = null;
+    dayData.slots.forEach((slot, idx) => {
+      if (!slot || isSlotEmpty(slot)) return;
+      if (slot.status === 'COMPLETED' || slot.status === 'CANCELLED') return;
+      if (excludeSlotId && slot.id && slot.id === excludeSlotId) return;
+      if (excludeSlotIdx !== -1 && idx === excludeSlotIdx) return;
+
+      const sStart = getEffectiveSlotStart(dayData, idx);
+      const sEnd = typeof slot.end === 'number' && !isNaN(slot.end) ? slot.end : (sStart + 30);
+      // Must start around now or later (not already well past without active window)
+      if (sEnd <= currentMins) return;
+
+      const taskText = (slot.taskText || slot.text || '').trim();
+      if (!taskText) return;
+
+      if (!best || sStart < best.start) {
+        best = {
+          dateKey: todayStr,
+          slotIndex: idx,
+          slotId: slot.id || `slot-${idx}`,
+          start: sStart,
+          end: sEnd,
+          title: taskText,
+          clientName: slot.clientName || '',
+          details: slot.details || '',
+          lang: slot.reminderLang || reminderSettings.defaultLang || 'en',
+          isMeeting: isSlotMeetingType(slot),
+        };
+      }
+    });
+    return best;
+  }
+
+  function showNextWorkReminderBanner(nextItem, shouldSpeak = true) {
+    if (!nextItem || !nextWorkBanner) return;
+    const nwKey = `${nextItem.dateKey}:next:${nextItem.slotId}:${nextItem.start}:${nextItem.end}`;
+    if (reminderRuntime.dismissedKeys[nwKey]) return;
+    if (reminderRuntime.snoozedUntil[nwKey] && Date.now() < reminderRuntime.snoozedUntil[nwKey]) return;
+
+    activeNextWorkContext = { ...nextItem, nwKey };
+    const rangeStr = `${formatMinutesTo12Hour(nextItem.start)} – ${formatMinutesTo12Hour(nextItem.end)}`;
+    if (nextWorkBannerTime) nextWorkBannerTime.textContent = rangeStr;
+    if (nextWorkBannerTitle) nextWorkBannerTitle.textContent = nextItem.title;
+    if (nextWorkBannerDetails) {
+      const extra = [];
+      if (nextItem.clientName) extra.push(`With: ${nextItem.clientName}`);
+      if (nextItem.details) extra.push(nextItem.details);
+      nextWorkBannerDetails.textContent = extra.join(' · ') || 'Scheduled upcoming work';
+    }
+    nextWorkBanner.style.display = 'flex';
+
+    if (shouldSpeak && !reminderRuntime.nextWorkAnnouncedKeys[nwKey]) {
+      reminderRuntime.nextWorkAnnouncedKeys[nwKey] = Date.now();
+      saveReminderRuntimeToLocalStorage();
+      const spoken = buildBilingualReminderSpeechText({
+        kind: 'next',
+        title: nextItem.title,
+        startMin: nextItem.start,
+        endMin: nextItem.end,
+        lang: nextItem.lang || reminderSettings.defaultLang || 'en',
+      });
+      speakVoiceReminderText(spoken, nextItem.lang || reminderSettings.defaultLang || 'en');
+    }
+  }
+
+  function triggerNextWorkReminderAfterCompletion(excludeSlotId = null, excludeSlotIdx = -1) {
+    const nextItem = findNextUpcomingSlotForToday(excludeSlotId, excludeSlotIdx);
+    if (nextItem) {
+      showNextWorkReminderBanner(nextItem, true);
+    }
+  }
+
+  // --- Meeting Overrun Management ---
+  function computeRevisedOverrunSchedule(todayData, meetingIdx, actualEndMin) {
+    if (!todayData || !Array.isArray(todayData.slots)) {
+      return { ok: false, error: 'Schedule data unavailable.' };
+    }
+    const meetingSlot = todayData.slots[meetingIdx];
+    if (!meetingSlot) return { ok: false, error: 'Meeting slot not found.' };
+
+    const mStart = getEffectiveSlotStart(todayData, meetingIdx);
+    const mOrigEnd = typeof meetingSlot.end === 'number' && !isNaN(meetingSlot.end) ? meetingSlot.end : (mStart + 30);
+
+    if (typeof actualEndMin !== 'number' || isNaN(actualEndMin) || actualEndMin <= mStart) {
+      return { ok: false, error: 'Actual end time must be after the meeting start time.' };
+    }
+    if (actualEndMin > 1440) {
+      return { ok: false, error: 'Actual end time cannot extend past midnight (12:00 AM).' };
+    }
+
+    // Build chronological indices of active (non-empty, non-cancelled, non-completed) slots AFTER this meeting
+    const pendingCandidates = [];
+    todayData.slots.forEach((s, idx) => {
+      if (idx === meetingIdx || !s || isSlotEmpty(s)) return;
+      if (s.status === 'COMPLETED' || s.status === 'CANCELLED') return;
+      const sStart = getEffectiveSlotStart(todayData, idx);
+      const sEnd = typeof s.end === 'number' && !isNaN(s.end) ? s.end : (sStart + 30);
+      // Consider any slot that started at/after meeting start or overlaps [mStart, actualEndMin)
+      if (sStart >= mOrigEnd || (sStart < actualEndMin && sEnd > mStart)) {
+        pendingCandidates.push({
+          slotIndex: idx,
+          title: (s.taskText || s.text || '').trim(),
+          oldStart: sStart,
+          oldEnd: sEnd,
+          duration: Math.max(5, sEnd - sStart),
+        });
+      }
+    });
+    pendingCandidates.sort((a, b) => a.oldStart - b.oldStart);
+
+    // Completed slots that must NEVER be touched (keep occupied windows fixed)
+    const fixedWindows = [];
+    todayData.slots.forEach((s, idx) => {
+      if (idx === meetingIdx || !s || isSlotEmpty(s)) return;
+      if (s.status === 'COMPLETED') {
+        const sStart = getEffectiveSlotStart(todayData, idx);
+        const sEnd = typeof s.end === 'number' && !isNaN(s.end) ? s.end : (sStart + 30);
+        fixedWindows.push({ start: sStart, end: sEnd });
+      }
+    });
+
+    const shifts = [];
+    let cursor = actualEndMin;
+    let impossible = false;
+
+    for (const item of pendingCandidates) {
+      if (item.oldStart >= cursor) {
+        // Check if it overlaps any previous shifted/fixed interval; if not, keep untouched
+        cursor = Math.max(cursor, item.oldEnd);
+        continue;
+      }
+      // This task overlaps extended meeting or cascaded previous task -> shift forward preserving duration
+      let candidateStart = cursor;
+      // Avoid fixed COMPLETED slots if possible
+      let safety = 0;
+      while (safety < 20) {
+        safety++;
+        const blockingFixed = fixedWindows.find((fw) => candidateStart < fw.end && (candidateStart + item.duration) > fw.start);
+        if (!blockingFixed) break;
+        candidateStart = blockingFixed.end;
+      }
+      const candidateEnd = candidateStart + item.duration;
+      if (candidateEnd > 1440) {
+        impossible = true;
+        break;
+      }
+      shifts.push({
+        slotIndex: item.slotIndex,
+        title: item.title,
+        oldStart: item.oldStart,
+        oldEnd: item.oldEnd,
+        newStart: candidateStart,
+        newEnd: candidateEnd,
+      });
+      cursor = candidateEnd;
+    }
+
+    if (impossible) {
+      return {
+        ok: false,
+        error: 'Shifting subsequent tasks at that end time would push work past midnight (12:00 AM). Choose an earlier end time or adjust tasks manually.',
+      };
+    }
+
+    return {
+      ok: true,
+      meetingIdx,
+      meetingStart: mStart,
+      meetingOrigEnd: mOrigEnd,
+      actualEndMin,
+      shifts,
+    };
+  }
+
+  function renderOverrunPreview() {
+    if (!overrunDraft || !overrunPreviewList || !overrunActualEndInput) return;
+    if (overrunErrorBanner) {
+      overrunErrorBanner.style.display = 'none';
+      overrunErrorBanner.textContent = '';
+    }
+
+    const rawEnd = overrunActualEndInput.value.trim();
+    const parsedEnd = parseMeetingStartTime(rawEnd);
+    if (!parsedEnd) {
+      if (overrunPreviewContainer) overrunPreviewContainer.style.display = 'none';
+      overrunDraft.computedPlan = null;
+      return;
+    }
+
+    const todayData = state.days[overrunDraft.dateKey];
+    const plan = computeRevisedOverrunSchedule(todayData, overrunDraft.slotIndex, parsedEnd.minutes);
+    if (!plan.ok) {
+      overrunDraft.computedPlan = null;
+      if (overrunPreviewContainer) overrunPreviewContainer.style.display = 'none';
+      if (overrunErrorBanner) {
+        overrunErrorBanner.textContent = plan.error;
+        overrunErrorBanner.style.display = 'block';
+      }
+      return;
+    }
+
+    overrunDraft.computedPlan = plan;
+    overrunPreviewList.innerHTML = '';
+
+    // Show meeting row update first
+    const meetingPreviewRow = document.createElement('div');
+    meetingPreviewRow.className = 'overrun-preview-item';
+    meetingPreviewRow.innerHTML = `<strong>Meeting:</strong> ${overrunDraft.title} <br/><span>${formatMinutesTo12Hour(plan.meetingStart)} – ${formatMinutesTo12Hour(plan.meetingOrigEnd)}</span> → <strong>${formatMinutesTo12Hour(plan.meetingStart)} – ${formatMinutesTo12Hour(plan.actualEndMin)}</strong> (Marked Completed)`;
+    overrunPreviewList.appendChild(meetingPreviewRow);
+
+    if (plan.shifts.length === 0) {
+      const noShiftRow = document.createElement('div');
+      noShiftRow.className = 'overrun-preview-item';
+      noShiftRow.textContent = 'No upcoming tasks overlap this ending time — existing tasks remain untouched.';
+      overrunPreviewList.appendChild(noShiftRow);
+    } else {
+      plan.shifts.forEach((sh) => {
+        const row = document.createElement('div');
+        row.className = 'overrun-preview-item';
+        const oldR = `${formatMinutesTo12Hour(sh.oldStart)} – ${formatMinutesTo12Hour(sh.oldEnd)}`;
+        const newR = `${formatMinutesTo12Hour(sh.newStart)} – ${formatMinutesTo12Hour(sh.newEnd)}`;
+        const titleNode = document.createElement('strong');
+        titleNode.textContent = sh.title;
+        row.appendChild(titleNode);
+        const span = document.createElement('div');
+        span.textContent = `${oldR}  →  ${newR} (shifted safely)`;
+        row.appendChild(span);
+        overrunPreviewList.appendChild(row);
+      });
+    }
+
+    if (overrunPreviewContainer) overrunPreviewContainer.style.display = 'block';
+  }
+
+  function openMeetingOverrunDialog(overrunCtx) {
+    overrunDraft = {
+      ...overrunCtx,
+      computedPlan: null,
+    };
+
+    if (overrunMeetingTitle) overrunMeetingTitle.textContent = overrunCtx.title;
+    if (overrunMeetingRange) {
+      overrunMeetingRange.textContent = `Scheduled: ${formatMinutesTo12Hour(overrunCtx.start)} – ${formatMinutesTo12Hour(overrunCtx.end)}`;
+    }
+    if (overrunChoicePanel) overrunChoicePanel.style.display = 'block';
+    if (overrunYesPanel) overrunYesPanel.style.display = 'none';
+    if (overrunErrorBanner) overrunErrorBanner.style.display = 'none';
+    if (overrunPreviewContainer) overrunPreviewContainer.style.display = 'none';
+
+    const now = new Date();
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    if (overrunActualEndInput) {
+      overrunActualEndInput.value = formatMinutesTo12Hour(Math.max(overrunCtx.end, nowMins));
+    }
+
+    if (meetingOverrunDialog) {
+      if (typeof meetingOverrunDialog.showModal === 'function') {
+        if (!meetingOverrunDialog.open) meetingOverrunDialog.showModal();
+      } else {
+        meetingOverrunDialog.setAttribute('open', '');
+      }
+    }
+
+    // Voice announcement of overrun check
+    const spoken = buildBilingualReminderSpeechText({
+      kind: 'overrun',
+      title: overrunCtx.title,
+      endMin: overrunCtx.end,
+      lang: overrunCtx.lang || reminderSettings.defaultLang || 'en',
+    });
+    speakVoiceReminderText(spoken, overrunCtx.lang || reminderSettings.defaultLang || 'en');
+
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      showLocalPushNotificationViaSw(
+        `Meeting Ended? ${overrunCtx.title}`,
+        `Scheduled end was ${formatMinutesTo12Hour(overrunCtx.end)}. Confirm if ended or still in progress.`,
+        { tag: overrunCtx.overrunKey, type: 'overrun', dateKey: overrunCtx.dateKey }
+      );
+    }
+  }
+
+  function closeMeetingOverrunDialog() {
+    stopActiveReminderVoice();
+    if (meetingOverrunDialog) {
+      if (typeof meetingOverrunDialog.close === 'function') {
+        if (meetingOverrunDialog.open) meetingOverrunDialog.close();
+      } else {
+        meetingOverrunDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  async function confirmOverrunRevisedSchedule() {
+    if (!overrunDraft || !overrunActualEndInput) return;
+    if (!overrunDraft.computedPlan) {
+      renderOverrunPreview();
+    }
+    const plan = overrunDraft.computedPlan;
+    if (!plan || !plan.ok) {
+      if (overrunErrorBanner && !overrunErrorBanner.textContent) {
+        overrunErrorBanner.textContent = 'Please enter a valid actual end time (e.g. 11:15 AM) or click Now.';
+        overrunErrorBanner.style.display = 'block';
+      }
+      return;
+    }
+
+    const dateKey = overrunDraft.dateKey;
+    const prevSnapshot = state.days[dateKey] ? JSON.parse(JSON.stringify(state.days[dateKey])) : null;
+    try {
+      const dayData = state.days[dateKey];
+      if (!dayData || !Array.isArray(dayData.slots)) return;
+
+      const mSlot = dayData.slots[plan.meetingIdx];
+      if (mSlot) {
+        mSlot.end = plan.actualEndMin;
+        mSlot.status = 'COMPLETED';
+        mSlot.markedAt = getIsoTimestamp();
+      }
+
+      plan.shifts.forEach((sh) => {
+        const targetSlot = dayData.slots[sh.slotIndex];
+        if (!targetSlot) return;
+        // Clear old reminder trigger keys for this slot since timing changed
+        const oldKeyPrefix = `${dateKey}:${targetSlot.id || sh.slotIndex}:`;
+        Object.keys(reminderRuntime.triggeredKeys).forEach((k) => {
+          if (k.startsWith(oldKeyPrefix)) delete reminderRuntime.triggeredKeys[k];
+        });
+        targetSlot.start = sh.newStart;
+        targetSlot.end = sh.newEnd;
+      });
+
+      if (typeof dayData.endMinutes === 'number') {
+        dayData.slots.forEach((s) => {
+          if (s && typeof s.end === 'number' && s.end > dayData.endMinutes) {
+            dayData.endMinutes = s.end;
+          }
+        });
+      }
+
+      reminderRuntime.overrunHandledKeys[overrunDraft.overrunKey] = Date.now();
+      delete reminderRuntime.overrunSnoozedUntil[overrunDraft.overrunKey];
+      saveReminderRuntimeToLocalStorage();
+
+      await persistTodaySlotsAndRefreshViews(dateKey);
+
+      const finishedId = mSlot ? mSlot.id : null;
+      const finishedIdx = plan.meetingIdx;
+      const overrunTitle = overrunDraft.title;
+      closeMeetingOverrunDialog();
+      overrunDraft = null;
+
+      showMeetingStatusBanner(
+        plan.shifts.length > 0 ? 'Schedule updated after meeting overrun' : 'Meeting marked completed',
+        plan.shifts.length > 0
+          ? `${overrunTitle} ended at ${formatMinutesTo12Hour(plan.actualEndMin)}. ${plan.shifts.length} upcoming task(s) safely shifted.`
+          : `${overrunTitle} ended at ${formatMinutesTo12Hour(plan.actualEndMin)}.`,
+        false
+      );
+
+      triggerNextWorkReminderAfterCompletion(finishedId, finishedIdx);
+    } catch (err) {
+      console.error('Failed to apply overrun schedule update:', err);
+      if (prevSnapshot) {
+        state.days[dateKey] = prevSnapshot;
+        saveToLocalStorage();
+      }
+      if (overrunErrorBanner) {
+        overrunErrorBanner.textContent = 'Could not update schedule. Existing work has been preserved.';
+        overrunErrorBanner.style.display = 'block';
+      }
+    }
+  }
+
+  // --- AI Personal Voice Reminders Dialog & CRUD ---
+  function setPersonalReminderMessage(errText, okText) {
+    if (prFormError) {
+      prFormError.textContent = errText || '';
+      prFormError.style.display = errText ? 'block' : 'none';
+    }
+    if (prFormSuccess) {
+      prFormSuccess.textContent = okText || '';
+      prFormSuccess.style.display = okText ? 'block' : 'none';
+    }
+  }
+
+  function renderPersonalRemindersList() {
+    if (!personalRemindersList) return;
+    personalRemindersList.innerHTML = '';
+
+    if (!personalReminders || personalReminders.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'modal-desc';
+      empty.style.margin = '0';
+      empty.textContent = 'No personal voice reminders saved yet. Add one above!';
+      personalRemindersList.appendChild(empty);
+      return;
+    }
+
+    const sorted = [...personalReminders].sort((a, b) => {
+      const da = `${a.reminderDate || ''}T${a.reminderTime || '00:00'}`;
+      const db = `${b.reminderDate || ''}T${b.reminderTime || '00:00'}`;
+      return da.localeCompare(db);
+    });
+
+    sorted.forEach((item) => {
+      const card = document.createElement('div');
+      const isDone = item.status === 'completed';
+      card.className = `personal-reminder-card${isDone ? ' is-completed' : ''}`;
+
+      const info = document.createElement('div');
+      info.className = 'personal-reminder-info';
+
+      const titleLine = document.createElement('p');
+      titleLine.className = 'personal-reminder-title';
+      const typeEmoji = item.type === 'meeting' ? '📅' : item.type === 'task' ? '📌' : '🔔';
+      titleLine.textContent = `${typeEmoji} ${item.title}`;
+
+      const mins = parseHmTimeStrToMinutes(item.reminderTime);
+      const timeLabel = mins !== null ? formatMinutesTo12Hour(mins) : (item.reminderTime || '');
+      const metaLine = document.createElement('p');
+      metaLine.className = 'personal-reminder-meta';
+      const langBadge = item.language === 'ta' ? 'தமிழ்' : 'English';
+      const parts = [item.reminderDate, timeLabel, langBadge];
+      if (item.clientName) parts.push(`With: ${item.clientName}`);
+      if (isDone) parts.push('Completed');
+      metaLine.textContent = parts.filter(Boolean).join(' · ');
+
+      info.appendChild(titleLine);
+      info.appendChild(metaLine);
+
+      if (item.customMessage || item.details) {
+        const msgLine = document.createElement('p');
+        msgLine.className = 'personal-reminder-meta';
+        msgLine.style.fontStyle = 'italic';
+        msgLine.textContent = item.customMessage ? `"${item.customMessage}"` : item.details;
+        info.appendChild(msgLine);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'personal-reminder-actions';
+
+      const testBtn = document.createElement('button');
+      testBtn.type = 'button';
+      testBtn.className = 'btn btn-secondary';
+      testBtn.textContent = '🔊 Play';
+      testBtn.addEventListener('click', () => {
+        unlockVoiceAudio(false);
+        const text = buildBilingualReminderSpeechText({
+          kind: item.type || 'personal',
+          title: item.title,
+          clientName: item.clientName,
+          details: item.details,
+          customMessage: item.customMessage,
+          lang: item.language || 'en',
+        });
+        speakVoiceReminderText(text, item.language || 'en');
+      });
+
+      const doneBtn = document.createElement('button');
+      doneBtn.type = 'button';
+      doneBtn.className = 'btn btn-secondary';
+      doneBtn.textContent = isDone ? '↩ Reopen' : '✓ Complete';
+      doneBtn.addEventListener('click', async () => {
+        item.status = isDone ? 'pending' : 'completed';
+        item.updatedAt = getIsoTimestamp();
+        savePersonalRemindersToLocalStorage();
+        renderPersonalRemindersList();
+        await syncPersonalReminderToSupabase(item);
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn btn-secondary';
+      delBtn.style.color = '#dc2626';
+      delBtn.textContent = '🗑 Delete';
+      delBtn.addEventListener('click', async () => {
+        personalReminders = personalReminders.filter((p) => p.id !== item.id);
+        savePersonalRemindersToLocalStorage();
+        renderPersonalRemindersList();
+        await deletePersonalReminderFromSupabase(item.id);
+      });
+
+      actions.appendChild(testBtn);
+      actions.appendChild(doneBtn);
+      actions.appendChild(delBtn);
+
+      card.appendChild(info);
+      card.appendChild(actions);
+      personalRemindersList.appendChild(card);
+    });
+  }
+
+  function switchVoiceReminderDialogTab(tabName) {
+    const isPersonal = tabName !== 'settings';
+    if (vrTabBtnPersonal) {
+      vrTabBtnPersonal.classList.toggle('active', isPersonal);
+      vrTabBtnPersonal.setAttribute('aria-selected', String(isPersonal));
+    }
+    if (vrTabBtnSettings) {
+      vrTabBtnSettings.classList.toggle('active', !isPersonal);
+      vrTabBtnSettings.setAttribute('aria-selected', String(!isPersonal));
+    }
+    if (vrTabPanelPersonal) vrTabPanelPersonal.style.display = isPersonal ? 'block' : 'none';
+    if (vrTabPanelSettings) vrTabPanelSettings.style.display = !isPersonal ? 'block' : 'none';
+    if (!isPersonal) {
+      updateReminderSettingsUI();
+    }
+  }
+
+  function openVoiceRemindersDialog(initialTab = 'personal') {
+    setPersonalReminderMessage('', '');
+    if (prDateInput && !prDateInput.value) {
+      prDateInput.value = getLocalDateKey(todayDate);
+    }
+    if (prLangSelect) {
+      prLangSelect.value = reminderSettings.defaultLang === 'ta' ? 'ta' : 'en';
+    }
+    if (prTimeInput && !prTimeInput.value) {
+      const now = new Date();
+      prTimeInput.value = formatMinutesTo12Hour(now.getHours() * 60 + now.getMinutes());
+    }
+    renderPersonalRemindersList();
+    updateReminderSettingsUI();
+    switchVoiceReminderDialogTab(initialTab);
+
+    if (voiceRemindersDialog) {
+      if (typeof voiceRemindersDialog.showModal === 'function') {
+        if (!voiceRemindersDialog.open) voiceRemindersDialog.showModal();
+      } else {
+        voiceRemindersDialog.setAttribute('open', '');
+      }
+    }
+  }
+
+  function closeVoiceRemindersDialog() {
+    if (voiceRemindersDialog) {
+      if (typeof voiceRemindersDialog.close === 'function') {
+        if (voiceRemindersDialog.open) voiceRemindersDialog.close();
+      } else {
+        voiceRemindersDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  function handlePersonalReminderTimeVoiceInput(rawText) {
+    const clean = (rawText || '').trim();
+    if (!clean) return;
+    if (prTimeInput) {
+      const parsed = parseMeetingStartTime(clean);
+      if (parsed) {
+        prTimeInput.value = formatMinutesTo12Hour(parsed.minutes);
+      } else {
+        prTimeInput.value = clean;
+      }
+      prTimeInput.focus();
+    }
+  }
+
+  async function handleSavePersonalReminder() {
+    setPersonalReminderMessage('', '');
+    const title = prTitleInput ? prTitleInput.value.trim() : '';
+    const dateVal = prDateInput ? prDateInput.value.trim() : getLocalDateKey(todayDate);
+    const rawTime = prTimeInput ? prTimeInput.value.trim() : '';
+    const parsedTime = parseMeetingStartTime(rawTime);
+
+    if (!title) {
+      setPersonalReminderMessage('Please enter a Reminder Title.', '');
+      if (prTitleInput) prTitleInput.focus();
+      return;
+    }
+    if (!dateVal || !/^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
+      setPersonalReminderMessage('Please select a valid date.', '');
+      return;
+    }
+    if (!parsedTime) {
+      setPersonalReminderMessage('Please enter a valid time (e.g. 4:00 PM) or click Now.', '');
+      if (prTimeInput) prTimeInput.focus();
+      return;
+    }
+
+    const newItem = {
+      id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      type: prTypeSelect ? prTypeSelect.value : 'personal',
+      title,
+      reminderDate: dateVal,
+      reminderTime: formatMinutesToHm24(parsedTime.minutes),
+      clientName: prClientInput ? prClientInput.value.trim() : '',
+      details: prDetailsInput ? prDetailsInput.value.trim() : '',
+      customMessage: prMessageInput ? prMessageInput.value.trim() : '',
+      language: prLangSelect && prLangSelect.value === 'ta' ? 'ta' : 'en',
+      status: 'pending',
+      snoozedUntil: null,
+      lastTriggeredAt: null,
+      updatedAt: getIsoTimestamp(),
+    };
+
+    if (prSaveBtn) {
+      prSaveBtn.disabled = true;
+      prSaveBtn.textContent = 'Saving…';
+    }
+    try {
+      personalReminders.push(newItem);
+      savePersonalRemindersToLocalStorage();
+      renderPersonalRemindersList();
+
+      await syncPersonalReminderToSupabase(newItem);
+
+      if (prTitleInput) prTitleInput.value = '';
+      if (prClientInput) prClientInput.value = '';
+      if (prDetailsInput) prDetailsInput.value = '';
+      if (prMessageInput) prMessageInput.value = '';
+
+      setPersonalReminderMessage('', `Saved reminder "${title}" for ${dateVal} at ${formatMinutesTo12Hour(parsedTime.minutes)}.`);
+      runReminderAndOverrunEngine();
+    } finally {
+      if (prSaveBtn) {
+        prSaveBtn.disabled = false;
+        prSaveBtn.textContent = 'Save Reminder';
+      }
+    }
+  }
+
+  // --- Unified 15-Second + Focus/Visibility Background Reminder & Overrun Engine ---
+  function checkScheduledSlotRemindersAndOverruns(todayStr, currentMins, nowMs) {
+    const dayData = state.days[todayStr];
+    if (!dayData || !Array.isArray(dayData.slots)) return;
+
+    for (let idx = 0; idx < dayData.slots.length; idx++) {
+      const slot = dayData.slots[idx];
+      if (!slot || isSlotEmpty(slot)) continue;
+      if (slot.status === 'COMPLETED' || slot.status === 'CANCELLED') continue;
+
+      const sStart = getEffectiveSlotStart(dayData, idx);
+      const sEnd = typeof slot.end === 'number' && !isNaN(slot.end) ? slot.end : (sStart + 30);
+      const taskText = (slot.taskText || slot.text || '').trim();
+      if (!taskText) continue;
+
+      const isMeeting = isSlotMeetingType(slot);
+      const triggerKey = `${todayStr}:${slot.id || idx}:${sStart}:${sEnd}`;
+      const snoozeUntil = reminderRuntime.snoozedUntil[triggerKey] || 0;
+
+      // 1. Overrun check for Meetings whose scheduled end has arrived
+      if (isMeeting && currentMins >= sEnd) {
+        const overrunKey = `overrun:${todayStr}:${slot.id || idx}:${sStart}:${sEnd}`;
+        const overrunSnooze = reminderRuntime.overrunSnoozedUntil[overrunKey] || 0;
+        if (
+          !reminderRuntime.overrunHandledKeys[overrunKey] &&
+          nowMs >= overrunSnooze &&
+          (!overrunDraft || overrunDraft.overrunKey !== overrunKey || !(meetingOverrunDialog && meetingOverrunDialog.open))
+        ) {
+          // Only open automatically if no modal is currently blocking the user
+          const anyDialogOpen = document.querySelector('dialog[open]');
+          if (!anyDialogOpen) {
+            reminderRuntime.overrunSnoozedUntil[overrunKey] = nowMs + 60 * 1000; // avoid instant re-open while dialog open
+            saveReminderRuntimeToLocalStorage();
+            openMeetingOverrunDialog({
+              overrunKey,
+              dateKey: todayStr,
+              slotIndex: idx,
+              slotId: slot.id || `slot-${idx}`,
+              title: taskText,
+              start: sStart,
+              end: sEnd,
+              lang: slot.reminderLang || reminderSettings.defaultLang || 'en',
+            });
+            return;
+          }
+        }
+      }
+
+      // 2. Start-time Voice & Card Reminder (within active window [sStart, sEnd))
+      const withinWindow = currentMins >= sStart && currentMins < sEnd;
+      if (
+        withinWindow &&
+        !slot.startedAt &&
+        !reminderRuntime.startedKeys[triggerKey] &&
+        !reminderRuntime.dismissedKeys[triggerKey] &&
+        nowMs >= snoozeUntil
+      ) {
+        // Trigger if never triggered for this key OR snooze just expired
+        const alreadyShown = activeReminderContext && activeReminderContext.triggerKey === triggerKey;
+        const neverTriggered = !reminderRuntime.triggeredKeys[triggerKey];
+        const snoozeExpired = Boolean(reminderRuntime.snoozedUntil[triggerKey] && nowMs >= reminderRuntime.snoozedUntil[triggerKey]);
+        if (!alreadyShown && (neverTriggered || snoozeExpired)) {
+          delete reminderRuntime.snoozedUntil[triggerKey];
+          reminderRuntime.triggeredKeys[triggerKey] = nowMs;
+          saveReminderRuntimeToLocalStorage();
+
+          const lang = slot.reminderLang || reminderSettings.defaultLang || 'en';
+          const spokenText = buildBilingualReminderSpeechText({
+            kind: isMeeting ? 'meeting' : 'task',
+            title: taskText,
+            clientName: slot.clientName || '',
+            details: slot.details || '',
+            customMessage: slot.reminderMessage || '',
+            startMin: sStart,
+            endMin: sEnd,
+            lang,
+          });
+          showActiveReminderCard({
+            triggerKey,
+            kind: isMeeting ? 'meeting' : 'task',
+            dateKey: todayStr,
+            slotIndex: idx,
+            slotId: slot.id || `slot-${idx}`,
+            title: taskText,
+            clientName: slot.clientName || '',
+            details: slot.details || '',
+            timeDisplay: `${formatMinutesTo12Hour(sStart)} – ${formatMinutesTo12Hour(sEnd)}`,
+            lang,
+            spokenText,
+          });
+          return;
+        }
+      }
+    }
+  }
+
+  function checkPersonalVoiceReminders(todayStr, currentMins, nowMs) {
+    if (!Array.isArray(personalReminders) || personalReminders.length === 0) return;
+
+    for (const item of personalReminders) {
+      if (!item || item.status === 'completed' || item.status === 'cancelled') continue;
+      if (item.reminderDate !== todayStr) continue;
+
+      const timeMins = parseHmTimeStrToMinutes(item.reminderTime);
+      if (timeMins === null) continue;
+
+      // Active if within [timeMins, timeMins + 30) or matches snoozed reminder expiration
+      const triggerKey = `${todayStr}:pr:${item.id}:${timeMins}`;
+      const snoozeUntil = reminderRuntime.snoozedUntil[triggerKey] || 0;
+      const snoozeExpired = Boolean(snoozeUntil && nowMs >= snoozeUntil && currentMins < timeMins + 120);
+      const withinWindow = currentMins >= timeMins && currentMins < timeMins + 30;
+
+      if (
+        (withinWindow || snoozeExpired) &&
+        !reminderRuntime.startedKeys[triggerKey] &&
+        !reminderRuntime.dismissedKeys[triggerKey] &&
+        nowMs >= snoozeUntil
+      ) {
+        const alreadyShown = activeReminderContext && activeReminderContext.triggerKey === triggerKey;
+        const neverTriggered = !reminderRuntime.triggeredKeys[triggerKey];
+        if (!alreadyShown && (neverTriggered || snoozeExpired)) {
+          delete reminderRuntime.snoozedUntil[triggerKey];
+          reminderRuntime.triggeredKeys[triggerKey] = nowMs;
+          saveReminderRuntimeToLocalStorage();
+
+          item.lastTriggeredAt = getIsoTimestamp();
+          item.snoozedUntil = null;
+          savePersonalRemindersToLocalStorage();
+          syncPersonalReminderToSupabase(item);
+
+          const lang = item.language || reminderSettings.defaultLang || 'en';
+          const spokenText = buildBilingualReminderSpeechText({
+            kind: item.type || 'personal',
+            title: item.title,
+            clientName: item.clientName || '',
+            details: item.details || '',
+            customMessage: item.customMessage || '',
+            startMin: timeMins,
+            lang,
+          });
+          showActiveReminderCard({
+            triggerKey,
+            kind: 'personal',
+            personalReminderId: item.id,
+            dateKey: todayStr,
+            title: item.title,
+            clientName: item.clientName || '',
+            details: item.details || '',
+            timeDisplay: `${formatFullDisplayDate(parseLocalDateKey(todayStr))} · ${formatMinutesTo12Hour(timeMins)}`,
+            lang,
+            spokenText,
+          });
+          return;
+        }
+      }
+    }
+  }
+
+  function runReminderAndOverrunEngine() {
+    if (!currentUserId || currentUserId === 'anonymous') return;
+    const todayStr = getLocalDateKey(todayDate);
+    if (reminderRuntime.dateKey !== todayStr) {
+      reminderRuntime = createDefaultReminderRuntime();
+      saveReminderRuntimeToLocalStorage();
+    }
+
+    const now = new Date();
+    const currentMins = now.getHours() * 60 + now.getMinutes();
+    const nowMs = now.getTime();
+
+    checkScheduledSlotRemindersAndOverruns(todayStr, currentMins, nowMs);
+    checkPersonalVoiceReminders(todayStr, currentMins, nowMs);
+  }
+
+  function startReminderAndOverrunTimers() {
+    if (reminderEngineIntervalId) {
+      clearInterval(reminderEngineIntervalId);
+    }
+    reminderEngineIntervalId = setInterval(runReminderAndOverrunEngine, 15000);
+    runReminderAndOverrunEngine();
+  }
+
+  function resetReminderEngineStateOnLogout() {
+    if (reminderEngineIntervalId) {
+      clearInterval(reminderEngineIntervalId);
+      reminderEngineIntervalId = null;
+    }
+    hideActiveReminderCard();
+    if (nextWorkBanner) nextWorkBanner.style.display = 'none';
+    activeNextWorkContext = null;
+    overrunDraft = null;
+    reminderSettings = createDefaultReminderSettings();
+    personalReminders = [];
+    reminderRuntime = createDefaultReminderRuntime();
+  }
+
+  // --- Wire Event Listeners for Reminders, Overrun & Next Work ---
+  if (btnTopReminders) {
+    btnTopReminders.addEventListener('click', () => {
+      unlockVoiceAudio(false);
+      openVoiceRemindersDialog('personal');
+    });
+  }
+  if (vrEnableAudioTopBtn) {
+    vrEnableAudioTopBtn.addEventListener('click', () => unlockVoiceAudio(true));
+  }
+  if (voiceRemindersCloseBtn) {
+    voiceRemindersCloseBtn.addEventListener('click', closeVoiceRemindersDialog);
+  }
+  if (settingDoneBtn) {
+    settingDoneBtn.addEventListener('click', closeVoiceRemindersDialog);
+  }
+  if (vrTabBtnPersonal) {
+    vrTabBtnPersonal.addEventListener('click', () => switchVoiceReminderDialogTab('personal'));
+  }
+  if (vrTabBtnSettings) {
+    vrTabBtnSettings.addEventListener('click', () => switchVoiceReminderDialogTab('settings'));
+  }
+  if (prTimeNowBtn) {
+    prTimeNowBtn.addEventListener('click', () => {
+      const now = new Date();
+      if (prTimeInput) prTimeInput.value = formatMinutesTo12Hour(now.getHours() * 60 + now.getMinutes());
+    });
+  }
+  if (prTimeMicBtn) {
+    prTimeMicBtn.addEventListener('click', () => openVoiceLangDialog('prTime'));
+  }
+  if (prMessageMicBtn) {
+    prMessageMicBtn.addEventListener('click', () => openVoiceLangDialog('prMessage'));
+  }
+  if (prSaveBtn) {
+    prSaveBtn.addEventListener('click', handleSavePersonalReminder);
+  }
+
+  // Settings Toggles & Audio Test
+  if (settingVoiceToggle) {
+    settingVoiceToggle.addEventListener('change', () => {
+      reminderSettings.voiceEnabled = Boolean(settingVoiceToggle.checked);
+      if (!reminderSettings.voiceEnabled) {
+        stopActiveReminderVoice();
+      } else {
+        unlockVoiceAudio(false);
+      }
+      updateVoiceAudioUnlockUI();
+      syncReminderSettingsToSupabase();
+    });
+  }
+  if (settingPushToggle) {
+    settingPushToggle.addEventListener('change', async () => {
+      const wantOn = Boolean(settingPushToggle.checked);
+      if (wantOn) {
+        const res = await subscribeUserToWebPush();
+        if (!res.ok) {
+          settingPushToggle.checked = false;
+          reminderSettings.pushEnabled = false;
+          setPersonalReminderMessage('', '');
+          updateReminderSettingsUI();
+          await syncReminderSettingsToSupabase();
+          return;
+        }
+        reminderSettings.pushEnabled = true;
+      } else {
+        reminderSettings.pushEnabled = false;
+        await unsubscribeUserFromWebPush();
+      }
+      updateReminderSettingsUI();
+      await syncReminderSettingsToSupabase();
+    });
+  }
+  if (settingDefaultLang) {
+    settingDefaultLang.addEventListener('change', () => {
+      reminderSettings.defaultLang = settingDefaultLang.value === 'ta' ? 'ta' : 'en';
+      syncReminderSettingsToSupabase();
+    });
+  }
+  if (settingTestVoiceBtn) {
+    settingTestVoiceBtn.addEventListener('click', () => {
+      const wasOff = !reminderSettings.voiceEnabled;
+      reminderSettings.voiceEnabled = true;
+      if (settingVoiceToggle) settingVoiceToggle.checked = true;
+      unlockVoiceAudio(true);
+      if (wasOff) syncReminderSettingsToSupabase();
+    });
+  }
+
+  // Active Reminder Card Action Buttons
+  if (vrStartWorkBtn) {
+    vrStartWorkBtn.addEventListener('click', async () => {
+      unlockVoiceAudio(false);
+      if (!activeReminderContext) return;
+      const ctx = activeReminderContext;
+      reminderRuntime.startedKeys[ctx.triggerKey] = Date.now();
+      delete reminderRuntime.snoozedUntil[ctx.triggerKey];
+      saveReminderRuntimeToLocalStorage();
+
+      if (ctx.kind !== 'personal' && state.days[ctx.dateKey] && state.days[ctx.dateKey].slots[ctx.slotIndex]) {
+        state.days[ctx.dateKey].slots[ctx.slotIndex].startedAt = getIsoTimestamp();
+        await persistTodaySlotsAndRefreshViews(ctx.dateKey);
+      }
+      hideActiveReminderCard();
+    });
+  }
+  if (vrStopVoiceBtn) {
+    vrStopVoiceBtn.addEventListener('click', () => {
+      stopActiveReminderVoice();
+    });
+  }
+  if (vrSnoozeBtn) {
+    vrSnoozeBtn.addEventListener('click', () => {
+      if (!activeReminderContext) return;
+      const ctx = activeReminderContext;
+      const untilMs = Date.now() + 5 * 60 * 1000;
+      reminderRuntime.snoozedUntil[ctx.triggerKey] = untilMs;
+      saveReminderRuntimeToLocalStorage();
+      if (ctx.kind === 'personal' && ctx.personalReminderId) {
+        const pr = personalReminders.find((p) => p.id === ctx.personalReminderId);
+        if (pr) {
+          pr.snoozedUntil = new Date(untilMs).toISOString();
+          savePersonalRemindersToLocalStorage();
+          syncPersonalReminderToSupabase(pr);
+        }
+      }
+      hideActiveReminderCard();
+    });
+  }
+  if (vrCompleteBtn) {
+    vrCompleteBtn.addEventListener('click', async () => {
+      unlockVoiceAudio(false);
+      if (!activeReminderContext) return;
+      const ctx = activeReminderContext;
+      reminderRuntime.dismissedKeys[ctx.triggerKey] = Date.now();
+      delete reminderRuntime.snoozedUntil[ctx.triggerKey];
+      saveReminderRuntimeToLocalStorage();
+
+      if (ctx.kind === 'personal' && ctx.personalReminderId) {
+        const pr = personalReminders.find((p) => p.id === ctx.personalReminderId);
+        if (pr) {
+          pr.status = 'completed';
+          pr.updatedAt = getIsoTimestamp();
+          savePersonalRemindersToLocalStorage();
+          await syncPersonalReminderToSupabase(pr);
+        }
+        hideActiveReminderCard();
+      } else if (state.days[ctx.dateKey] && state.days[ctx.dateKey].slots[ctx.slotIndex]) {
+        const slot = state.days[ctx.dateKey].slots[ctx.slotIndex];
+        slot.status = 'COMPLETED';
+        slot.markedAt = getIsoTimestamp();
+        await persistTodaySlotsAndRefreshViews(ctx.dateKey);
+        hideActiveReminderCard();
+        triggerNextWorkReminderAfterCompletion(slot.id, ctx.slotIndex);
+      } else {
+        hideActiveReminderCard();
+      }
+    });
+  }
+  if (vrDismissBtn) {
+    vrDismissBtn.addEventListener('click', () => {
+      if (activeReminderContext) {
+        reminderRuntime.dismissedKeys[activeReminderContext.triggerKey] = Date.now();
+        saveReminderRuntimeToLocalStorage();
+      }
+      hideActiveReminderCard();
+    });
+  }
+
+  // Next Work Banner Action Buttons
+  if (nwStartWorkBtn) {
+    nwStartWorkBtn.addEventListener('click', async () => {
+      unlockVoiceAudio(false);
+      if (!activeNextWorkContext) return;
+      const ctx = activeNextWorkContext;
+      reminderRuntime.dismissedKeys[ctx.nwKey] = Date.now();
+      saveReminderRuntimeToLocalStorage();
+      if (state.days[ctx.dateKey] && state.days[ctx.dateKey].slots[ctx.slotIndex]) {
+        state.days[ctx.dateKey].slots[ctx.slotIndex].startedAt = getIsoTimestamp();
+        await persistTodaySlotsAndRefreshViews(ctx.dateKey);
+      }
+      if (nextWorkBanner) nextWorkBanner.style.display = 'none';
+      activeNextWorkContext = null;
+    });
+  }
+  if (nwSnoozeBtn) {
+    nwSnoozeBtn.addEventListener('click', () => {
+      if (activeNextWorkContext) {
+        reminderRuntime.snoozedUntil[activeNextWorkContext.nwKey] = Date.now() + 5 * 60 * 1000;
+        saveReminderRuntimeToLocalStorage();
+      }
+      if (nextWorkBanner) nextWorkBanner.style.display = 'none';
+    });
+  }
+  if (nwCompleteBtn) {
+    nwCompleteBtn.addEventListener('click', async () => {
+      unlockVoiceAudio(false);
+      if (!activeNextWorkContext) return;
+      const ctx = activeNextWorkContext;
+      reminderRuntime.dismissedKeys[ctx.nwKey] = Date.now();
+      saveReminderRuntimeToLocalStorage();
+      if (state.days[ctx.dateKey] && state.days[ctx.dateKey].slots[ctx.slotIndex]) {
+        const slot = state.days[ctx.dateKey].slots[ctx.slotIndex];
+        slot.status = 'COMPLETED';
+        slot.markedAt = getIsoTimestamp();
+        await persistTodaySlotsAndRefreshViews(ctx.dateKey);
+        if (nextWorkBanner) nextWorkBanner.style.display = 'none';
+        activeNextWorkContext = null;
+        triggerNextWorkReminderAfterCompletion(slot.id, ctx.slotIndex);
+      } else {
+        if (nextWorkBanner) nextWorkBanner.style.display = 'none';
+        activeNextWorkContext = null;
+      }
+    });
+  }
+  if (nwDismissBtn) {
+    nwDismissBtn.addEventListener('click', () => {
+      if (activeNextWorkContext) {
+        reminderRuntime.dismissedKeys[activeNextWorkContext.nwKey] = Date.now();
+        saveReminderRuntimeToLocalStorage();
+      }
+      if (nextWorkBanner) nextWorkBanner.style.display = 'none';
+      activeNextWorkContext = null;
+    });
+  }
+
+  // Meeting Overrun Modal Listeners
+  if (overrunYesBtn) {
+    overrunYesBtn.addEventListener('click', () => {
+      if (overrunChoicePanel) overrunChoicePanel.style.display = 'none';
+      if (overrunYesPanel) overrunYesPanel.style.display = 'block';
+      renderOverrunPreview();
+    });
+  }
+  if (overrunNoBtn) {
+    overrunNoBtn.addEventListener('click', () => {
+      if (overrunDraft) {
+        reminderRuntime.overrunSnoozedUntil[overrunDraft.overrunKey] = Date.now() + 5 * 60 * 1000;
+        saveReminderRuntimeToLocalStorage();
+        showMeetingStatusBanner(
+          'Meeting in progress — check-in snoozed 5 minutes',
+          `Will check again in 5 minutes for "${overrunDraft.title}".`,
+          false
+        );
+      }
+      closeMeetingOverrunDialog();
+      overrunDraft = null;
+    });
+  }
+  if (overrunBackBtn) {
+    overrunBackBtn.addEventListener('click', () => {
+      if (overrunYesPanel) overrunYesPanel.style.display = 'none';
+      if (overrunChoicePanel) overrunChoicePanel.style.display = 'block';
+    });
+  }
+  if (overrunCloseBtn) {
+    overrunCloseBtn.addEventListener('click', () => {
+      if (overrunDraft) {
+        reminderRuntime.overrunSnoozedUntil[overrunDraft.overrunKey] = Date.now() + 5 * 60 * 1000;
+        saveReminderRuntimeToLocalStorage();
+      }
+      closeMeetingOverrunDialog();
+      overrunDraft = null;
+    });
+  }
+  if (overrunCancelBtn) {
+    overrunCancelBtn.addEventListener('click', () => {
+      if (overrunDraft) {
+        reminderRuntime.overrunSnoozedUntil[overrunDraft.overrunKey] = Date.now() + 5 * 60 * 1000;
+        saveReminderRuntimeToLocalStorage();
+      }
+      closeMeetingOverrunDialog();
+      overrunDraft = null;
+    });
+  }
+  if (overrunNowBtn) {
+    overrunNowBtn.addEventListener('click', () => {
+      const now = new Date();
+      if (overrunActualEndInput) {
+        overrunActualEndInput.value = formatMinutesTo12Hour(now.getHours() * 60 + now.getMinutes());
+      }
+      renderOverrunPreview();
+    });
+  }
+  if (overrunActualEndInput) {
+    overrunActualEndInput.addEventListener('input', renderOverrunPreview);
+    overrunActualEndInput.addEventListener('blur', () => {
+      const p = parseMeetingStartTime(overrunActualEndInput.value.trim());
+      if (p) {
+        overrunActualEndInput.value = formatMinutesTo12Hour(p.minutes);
+        renderOverrunPreview();
+      }
+    });
+  }
+  if (overrunConfirmRevisedBtn) {
+    overrunConfirmRevisedBtn.addEventListener('click', confirmOverrunRevisedSchedule);
+  }
+
+  // Trigger reminder & overrun check whenever user focuses/returns to tab
+  window.addEventListener('focus', () => {
+    runReminderAndOverrunEngine();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      runReminderAndOverrunEngine();
+    }
+  });
+
   // Helper to close currently open native modal/dialog (Esc handler)
   function closeAnyOpenDialog() {
-    // If child voice dialogs are open on top of Meeting Assistant, close only the topmost child first
-    if (meetingAssistantDialog && (meetingAssistantDialog.open || meetingAssistantDialog.hasAttribute('open'))) {
+    // If child voice dialogs are open on top of Meeting Assistant or Voice Reminders, close only the topmost child first
+    if (
+      (meetingAssistantDialog && (meetingAssistantDialog.open || meetingAssistantDialog.hasAttribute('open'))) ||
+      (voiceRemindersDialog && (voiceRemindersDialog.open || voiceRemindersDialog.hasAttribute('open')))
+    ) {
       if (voiceRecordingDialog && (voiceRecordingDialog.open || voiceRecordingDialog.hasAttribute('open'))) {
         closeVoiceRecordingDialog();
         return true;
@@ -8095,10 +10193,17 @@
       voiceTimeReviewDialog,
       voiceNewSlotConfirmDialog,
       meetingAssistantDialog,
+      meetingOverrunDialog,
+      voiceRemindersDialog,
     ];
     let closedAny = false;
     for (const d of dialogs) {
       if (d && (d.open || d.hasAttribute('open'))) {
+        if (d === meetingOverrunDialog) {
+          closeMeetingOverrunDialog();
+          closedAny = true;
+          continue;
+        }
         if (typeof d.close === 'function') {
           d.close();
         } else {
@@ -8235,6 +10340,8 @@
     voiceTimeReviewDialog,
     voiceNewSlotConfirmDialog,
     meetingAssistantDialog,
+    meetingOverrunDialog,
+    voiceRemindersDialog,
   ].filter(Boolean).forEach((diag) => {
     diag.addEventListener('click', (e) => {
       const rect = diag.getBoundingClientRect();
@@ -8496,6 +10603,7 @@
         console.warn('Clear auth storage error:', e);
       }
       state = { lastTimes: { startMinutes: MIN_WORK_TIME, endMinutes: MAX_WORK_TIME }, days: {} };
+      resetReminderEngineStateOnLogout();
       window.location.replace('login.html?fresh=true');
     });
   }
@@ -8525,6 +10633,7 @@
       }
       // Reset in-memory copy only
       state = { lastTimes: { startMinutes: MIN_WORK_TIME, endMinutes: MAX_WORK_TIME }, days: {} };
+      resetReminderEngineStateOnLogout();
       window.location.replace('login.html?fresh=true');
     });
   }
@@ -8557,12 +10666,15 @@
 
       // Load user's saved plans BEFORE revealing view
       await loadPlans();
+      await loadPersonalRemindersAndSettings();
 
       document.documentElement.classList.add('auth-ready');
 
       // A signed-in user who opens the site lands on Home (My Work Board)
       selectedDateKey = getLocalDateKey(todayDate);
       startLiveTimers();
+      registerServiceWorkerForPush();
+      startReminderAndOverrunTimers();
       switchView('home');
       await renderHomeView();
     } catch (e) {
