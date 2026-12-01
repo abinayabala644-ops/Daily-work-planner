@@ -1271,6 +1271,148 @@
       font-weight: 500;
     }
 
+    /* Plan a Meeting (Feature 2) Dialog & Banner Styles */
+    .meeting-status-banner {
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      border-left: 6px solid #16a34a;
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      color: #065f46;
+    }
+
+    .meeting-status-banner.is-error {
+      background: #fef2f2;
+      border-color: #fecaca;
+      border-left-color: #dc2626;
+      color: #991b1b;
+    }
+
+    .meeting-step-badge {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #2563eb;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 9999px;
+      padding: 3px 10px;
+      margin-bottom: 10px;
+    }
+
+    .meeting-assistant-prompt-box {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-left: 4px solid #2563eb;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin: 12px 0;
+      color: #1e3a8a;
+    }
+
+    .meeting-assistant-prompt-title {
+      font-weight: 800;
+      font-size: 0.95rem;
+      margin: 0 0 4px 0;
+    }
+
+    .meeting-assistant-prompt-sub {
+      font-size: 0.85rem;
+      margin: 0;
+      color: #1d4ed8;
+    }
+
+    .meeting-duration-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0;
+    }
+
+    .meeting-duration-chip {
+      min-height: 38px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--slate-300);
+      background: #ffffff;
+      color: var(--slate-800);
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .meeting-duration-chip:hover,
+    .meeting-duration-chip.active {
+      border-color: #2563eb;
+      background: #eff6ff;
+      color: #1d4ed8;
+    }
+
+    .meeting-start-controls-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .meeting-now-btn {
+      min-height: 44px;
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1px solid #2563eb;
+      background: #eff6ff;
+      color: #1d4ed8;
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .meeting-now-btn:hover {
+      background: #dbeafe;
+    }
+
+    .meeting-lang-pill {
+      padding: 4px 10px;
+      border-radius: 9999px;
+      border: 1px solid var(--slate-300);
+      background: #ffffff;
+      color: var(--slate-700);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .meeting-lang-pill.active {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #ffffff;
+    }
+
+    .meeting-calculated-preview {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-top: 12px;
+      color: #166534;
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+
 
     /* Save Section at bottom of Summary */
     .summary-save-section {
@@ -4146,6 +4288,72 @@
       color: #f8fafc;
     }
 
+    [data-theme="dark"] .meeting-status-banner {
+      background: #064e3b;
+      border-color: #047857;
+      border-left-color: #10b981;
+      color: #ecfdf5;
+    }
+
+    [data-theme="dark"] .meeting-status-banner.is-error {
+      background: #7f1d1d;
+      border-color: #991b1b;
+      border-left-color: #ef4444;
+      color: #fef2f2;
+    }
+
+    [data-theme="dark"] .meeting-step-badge {
+      background: #172554;
+      border-color: #1d4ed8;
+      color: #93c5fd;
+    }
+
+    [data-theme="dark"] .meeting-assistant-prompt-box {
+      background: #17255450;
+      border-color: #1e40af;
+      color: #dbeafe;
+    }
+
+    [data-theme="dark"] .meeting-assistant-prompt-sub {
+      color: #93c5fd;
+    }
+
+    [data-theme="dark"] .meeting-duration-chip,
+    [data-theme="dark"] .meeting-lang-pill {
+      background: #1f2937;
+      border-color: #374151;
+      color: #f3f4f6;
+    }
+
+    [data-theme="dark"] .meeting-duration-chip:hover,
+    [data-theme="dark"] .meeting-duration-chip.active {
+      background: #1e3a8a50;
+      border-color: #3b82f6;
+      color: #93c5fd;
+    }
+
+    [data-theme="dark"] .meeting-lang-pill.active {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #ffffff;
+    }
+
+    [data-theme="dark"] .meeting-now-btn {
+      background: #1e3a8a50;
+      border-color: #3b82f6;
+      color: #93c5fd;
+    }
+
+    [data-theme="dark"] .meeting-now-btn:hover {
+      background: #1d4ed860;
+    }
+
+    [data-theme="dark"] .meeting-calculated-preview {
+      background: #064e3b50;
+      border-color: #059669;
+      color: #a7f3d0;
+    }
+
     [data-theme="dark"] .calendar-modal-header,
     [data-theme="dark"] .work-detail-header,
     [data-theme="dark"] .change-pwd-header {
@@ -4379,6 +4587,11 @@
 
       <!-- Row 2: Right-aligned buttons -->
       <div class="top-buttons-row">
+        <button type="button" id="btn-top-plan-meeting" class="btn-top-shortcuts"
+          aria-label="Plan a Meeting" title="Plan a Meeting (Tamil / English)">
+          <span class="shortcuts-btn-icon" aria-hidden="true">📅</span>
+          <span class="shortcuts-btn-text">Plan a Meeting</span>
+        </button>
         <button type="button" id="btn-top-shortcuts-help" class="btn-top-shortcuts"
           aria-label="Keyboard Shortcuts" title="View Keyboard Shortcuts (?)">
           <span class="shortcuts-btn-icon" aria-hidden="true">⌨️</span>
@@ -4420,6 +4633,15 @@
         <p id="reminder-banner-timing" class="reminder-banner-timing">Scheduled: </p>
       </div>
       <button type="button" id="reminder-dismiss-btn" class="btn-reminder-dismiss">Dismiss</button>
+    </div>
+
+    <!-- MEETING ASSISTANT FEEDBACK BANNER -->
+    <div id="meeting-status-banner" class="meeting-status-banner" role="status" aria-live="polite" style="display: none;">
+      <div class="reminder-banner-content">
+        <p id="meeting-status-banner-title" class="reminder-banner-title" style="color: inherit;"></p>
+        <p id="meeting-status-banner-details" class="reminder-banner-timing" style="color: inherit;"></p>
+      </div>
+      <button type="button" id="meeting-status-dismiss-btn" class="btn btn-secondary" style="min-height: 38px;">Dismiss</button>
     </div>
 
 
@@ -5480,6 +5702,304 @@
         <button type="button" id="voice-time-cancel-btn" class="btn btn-secondary">Cancel</button>
         <button type="button" id="voice-time-retry-btn" class="btn btn-secondary">Repeat / Retry</button>
         <button type="button" id="voice-time-confirm-btn" class="btn btn-primary">Apply Times</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Plan a Meeting Assistant Modal (Feature 2) -->
+  <dialog id="meeting-assistant-dialog">
+    <div class="modal-box" style="max-width: 500px;">
+      <div class="shortcuts-dialog-header">
+        <div class="shortcuts-dialog-title-wrap">
+          <span style="font-size: 1.3rem;" aria-hidden="true">📅</span>
+          <h3 class="modal-title" style="margin: 0;">Meeting Assistant</h3>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <button type="button" id="meeting-lang-en-pill" class="meeting-lang-pill active" aria-pressed="true" title="Use English prompts & voice">EN</button>
+          <button type="button" id="meeting-lang-ta-pill" class="meeting-lang-pill" aria-pressed="false" title="Use Tamil prompts & voice">தமிழ்</button>
+          <button type="button" id="meeting-speech-toggle-btn" class="meeting-lang-pill active" aria-pressed="true" title="Toggle spoken assistant replies">🔊</button>
+          <button type="button" id="meeting-assistant-close-btn" class="calendar-close-btn" aria-label="Close Meeting Assistant">&times;</button>
+        </div>
+      </div>
+
+      <span id="meeting-step-badge" class="meeting-step-badge">Step 1 of 3 · Meeting Request</span>
+
+      <!-- STEP 1: Meeting Request & Duration -->
+      <div id="meeting-step-1">
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="meeting-date-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Meeting Date:</label>
+          <input type="date" id="meeting-date-input" class="time-input" style="width: 100%; box-sizing: border-box;" />
+        </div>
+
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="meeting-request-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Meeting Request (Enter or Speak in Tamil / English):</label>
+          <div class="task-input-with-voice">
+            <textarea id="meeting-request-input" class="textarea-box" rows="2" style="min-height: 64px;"
+              placeholder='e.g. "Schedule a meeting for 30 minutes." or "30 நிமிடம் மீட்டிங்"'></textarea>
+            <button type="button" id="meeting-request-mic-btn" class="btn-voice-mic"
+              aria-label="Speak meeting request" title="Speak meeting request (Tamil / English)">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                <line x1="12" y1="19" x2="12" y2="23"></line>
+                <line x1="8" y1="23" x2="16" y2="23"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Duration Follow-up (shown when duration is missing or user wants to edit duration) -->
+        <div id="meeting-duration-box" style="display: none; margin-bottom: 12px;">
+          <div class="meeting-assistant-prompt-box">
+            <p id="meeting-duration-prompt-title" class="meeting-assistant-prompt-title">How long is your meeting?</p>
+            <p id="meeting-duration-prompt-sub" class="meeting-assistant-prompt-sub">Select, type, or speak your meeting duration in minutes or hours.</p>
+          </div>
+
+          <div class="meeting-duration-chips" role="group" aria-label="Quick duration choices">
+            <button type="button" class="meeting-duration-chip" data-mins="15">15 min</button>
+            <button type="button" class="meeting-duration-chip" data-mins="30">30 min</button>
+            <button type="button" class="meeting-duration-chip" data-mins="45">45 min</button>
+            <button type="button" class="meeting-duration-chip" data-mins="60">1 hour</button>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 10px;">
+            <label for="meeting-duration-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Duration (minutes or expression):</label>
+            <div class="task-input-with-voice">
+              <input type="text" id="meeting-duration-input" class="time-input" placeholder='e.g. 30 minutes or "அரை மணி நேரம்"'
+                style="width: 100%; box-sizing: border-box; padding-right: 44px;" />
+              <button type="button" id="meeting-duration-mic-btn" class="btn-voice-mic" style="top: 50%; transform: translateY(-50%); bottom: auto;"
+                aria-label="Speak meeting duration" title="Speak meeting duration (Tamil / English)">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                  <line x1="12" y1="19" x2="12" y2="23"></line>
+                  <line x1="8" y1="23" x2="16" y2="23"></line>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="meeting-step1-error" class="field-error-text" style="display: none; margin-bottom: 12px;"></div>
+
+        <div class="modal-actions">
+          <button type="button" id="meeting-step1-cancel-btn" class="btn btn-secondary">Cancel</button>
+          <button type="button" id="meeting-step1-next-btn" class="btn btn-primary">Next &rarr;</button>
+        </div>
+      </div>
+
+      <!-- STEP 2: Select Start Time -->
+      <div id="meeting-step-2" style="display: none;">
+        <div class="voice-preview-comparison" style="margin-bottom: 14px;">
+          <div class="voice-comparison-label">Meeting Summary:</div>
+          <div id="meeting-step2-summary-text" class="voice-comparison-val" style="font-weight: 700; color: #2563eb;"></div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="meeting-title-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Meeting Title:</label>
+          <input type="text" id="meeting-title-input" class="time-input" placeholder="Meeting" style="width: 100%; box-sizing: border-box;" />
+        </div>
+
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="meeting-start-time-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Select Start Time:</label>
+          <div class="meeting-start-controls-row">
+            <div class="task-input-with-voice" style="flex: 1 1 200px;">
+              <input type="text" id="meeting-start-time-input" class="time-input" placeholder='e.g. 10:00 AM'
+                style="width: 100%; box-sizing: border-box; padding-right: 44px; margin-bottom: 0;" />
+              <button type="button" id="meeting-start-mic-btn" class="btn-voice-mic" style="top: 50%; transform: translateY(-50%); bottom: auto;"
+                aria-label="Speak meeting start time" title="Speak start time (Tamil / English)">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                  <line x1="12" y1="19" x2="12" y2="23"></line>
+                  <line x1="8" y1="23" x2="16" y2="23"></line>
+                </svg>
+              </button>
+            </div>
+            <button type="button" id="meeting-start-now-btn" class="meeting-now-btn">Now</button>
+          </div>
+        </div>
+
+        <div id="meeting-calculated-box" class="meeting-calculated-preview" style="display: none;"></div>
+
+        <div id="meeting-step2-conflict-notice" class="meeting-assistant-prompt-box" style="display: none; margin-top: 10px; border-left-color: #f59e0b; background: #fffbeb; border-color: #fde68a; color: #78350f;"></div>
+
+        <div id="meeting-step2-error" class="field-error-text" style="display: none; margin-top: 10px; margin-bottom: 12px;"></div>
+
+        <div class="modal-actions" style="margin-top: 14px;">
+          <button type="button" id="meeting-step2-back-btn" class="btn btn-secondary">&larr; Back</button>
+          <button type="button" id="meeting-step2-cancel-btn" class="btn btn-secondary">Cancel</button>
+          <button type="button" id="meeting-step2-next-btn" class="btn btn-primary">Review &rarr;</button>
+        </div>
+      </div>
+
+      <!-- STEP 2B: Conflict Resolution (Only when existing work overlaps requested meeting time) -->
+      <div id="meeting-step-conflict" style="display: none;">
+        <!-- Sub-view A: Choose Conflict Option -->
+        <div id="meeting-conflict-choose-panel">
+          <div class="meeting-assistant-prompt-box" style="border-left-color: #f59e0b; background: #fffbeb; border-color: #fde68a; color: #78350f; margin-top: 0;">
+            <p id="meeting-conflict-header-title" class="meeting-assistant-prompt-title" style="color: inherit;">Schedule Conflict Detected</p>
+            <p id="meeting-conflict-header-sub" class="meeting-assistant-prompt-sub" style="color: inherit;">Your meeting takes priority at the selected time. How would you like to handle the overlapping existing work?</p>
+          </div>
+
+          <div class="voice-preview-comparison" style="margin-bottom: 12px;">
+            <div class="voice-comparison-label">Conflicting Work Slot:</div>
+            <div id="meeting-conflict-slot-label" class="voice-comparison-val" style="font-weight: 800; color: #b91c1c;"></div>
+
+            <div class="voice-comparison-label">Existing Task Title:</div>
+            <div id="meeting-conflict-task-title" class="voice-comparison-val" style="font-weight: 700;"></div>
+
+            <div class="voice-comparison-label">Existing Timing:</div>
+            <div id="meeting-conflict-task-time" class="voice-comparison-val" style="font-weight: 700;"></div>
+
+            <div class="voice-comparison-label">Requested Meeting (Priority):</div>
+            <div id="meeting-conflict-meeting-info" class="voice-comparison-val" style="font-weight: 700; color: #16a34a; margin-bottom: 0;"></div>
+          </div>
+
+          <p class="modal-desc" style="margin-bottom: 8px; font-weight: 700;">How would you like to handle this existing work?</p>
+
+          <div class="voice-action-choice-grid" style="margin-top: 8px; margin-bottom: 12px;">
+            <button type="button" id="meeting-conflict-opt-move-btn" class="voice-choice-card">
+              <span class="voice-choice-icon" aria-hidden="true">📦</span>
+              <div>
+                <div class="voice-choice-title">1. Replace / Move This Work</div>
+                <p class="voice-choice-desc">Move this existing work to an available non-conflicting slot.</p>
+              </div>
+            </button>
+
+            <button type="button" id="meeting-conflict-opt-newslot-btn" class="voice-choice-card">
+              <span class="voice-choice-icon" aria-hidden="true">➕</span>
+              <div>
+                <div class="voice-choice-title">2. Add Existing Work to a New Slot</div>
+                <p class="voice-choice-desc">Create a new available planner slot for this work and confirm its timing.</p>
+              </div>
+            </button>
+
+            <button type="button" id="meeting-conflict-opt-cancel-btn" class="voice-choice-card" style="border-color: #fca5a5;">
+              <span class="voice-choice-icon" aria-hidden="true">🚫</span>
+              <div>
+                <div class="voice-choice-title" style="color: #b91c1c;">3. Cancel This Work</div>
+                <p class="voice-choice-desc">Mark this conflicting work as Cancelled (red) and schedule the meeting.</p>
+              </div>
+            </button>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" id="meeting-conflict-back-btn" class="btn btn-secondary">&larr; Back</button>
+            <button type="button" id="meeting-conflict-abort-btn" class="btn btn-secondary">Cancel</button>
+          </div>
+        </div>
+
+        <!-- Sub-view B: Option 1 - Select Destination Slot to Move Existing Work -->
+        <div id="meeting-conflict-move-panel" style="display: none;">
+          <p class="modal-desc" style="font-weight: 700; margin-bottom: 8px;">Which slot would you like to move this work to?</p>
+          <div class="voice-preview-comparison" style="margin: 8px 0 12px 0;">
+            <div class="voice-comparison-label">Work to Move (Preserved):</div>
+            <div id="meeting-move-work-preview" class="voice-comparison-val" style="font-weight: 700; margin-bottom: 0;"></div>
+          </div>
+
+          <div id="meeting-move-available-list" class="voice-slot-picker-list" role="region" aria-label="Available Non-Conflicting Slots">
+            <!-- Dynamically rendered available destination slots -->
+          </div>
+
+          <div id="meeting-move-error" class="field-error-text" style="display: none; margin-bottom: 10px;"></div>
+
+          <div class="modal-actions" style="margin-top: 12px;">
+            <button type="button" id="meeting-conflict-move-back-btn" class="btn btn-secondary">&larr; Back</button>
+            <button type="button" id="meeting-conflict-move-cancel-btn" class="btn btn-secondary">Cancel</button>
+          </div>
+        </div>
+
+        <!-- Sub-view C: Option 2 - Add Existing Work to a New Slot -->
+        <div id="meeting-conflict-newslot-panel" style="display: none;">
+          <p class="modal-desc" style="font-weight: 700; margin-bottom: 8px;">Confirm the new planner slot timing for this existing work:</p>
+          <div class="voice-preview-comparison" style="margin: 8px 0 12px 0;">
+            <div class="voice-comparison-label">Preserved Work Details:</div>
+            <div id="meeting-newslot-work-preview" class="voice-comparison-val" style="font-weight: 700; margin-bottom: 0;"></div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+            <div>
+              <label for="meeting-newslot-start-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">New Start Time:</label>
+              <input type="text" id="meeting-newslot-start-input" class="time-input" placeholder="e.g. 10:30 AM" style="width: 100%; box-sizing: border-box;" />
+            </div>
+            <div>
+              <label for="meeting-newslot-end-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">New End Time:</label>
+              <input type="text" id="meeting-newslot-end-input" class="time-input" placeholder="e.g. 11:30 AM" style="width: 100%; box-sizing: border-box;" />
+            </div>
+          </div>
+
+          <div id="meeting-newslot-error" class="field-error-text" style="display: none; margin-bottom: 12px;"></div>
+
+          <div class="modal-actions">
+            <button type="button" id="meeting-conflict-newslot-back-btn" class="btn btn-secondary">&larr; Back</button>
+            <button type="button" id="meeting-conflict-newslot-cancel-btn" class="btn btn-secondary">Cancel</button>
+            <button type="button" id="meeting-conflict-newslot-confirm-btn" class="btn btn-primary">Confirm New Slot</button>
+          </div>
+        </div>
+
+        <!-- Sub-view D: Option 3 - Confirm Cancelling Conflicting Work -->
+        <div id="meeting-conflict-cancel-panel" style="display: none;">
+          <h4 class="modal-title" style="color: #b91c1c; font-size: 1.05rem; margin-bottom: 8px;">Are you sure you want to cancel this conflicting work?</h4>
+          <p class="modal-desc" style="margin-bottom: 10px;">Only the selected conflicting work will be marked as Cancelled (displayed in red), and your meeting will be scheduled at the requested time.</p>
+
+          <div class="voice-preview-comparison" style="margin-bottom: 14px;">
+            <div class="voice-comparison-label">Work to Mark as Cancelled:</div>
+            <div id="meeting-cancel-work-preview" class="voice-comparison-val" style="color: #b91c1c; font-weight: 700; margin-bottom: 0;"></div>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" id="meeting-conflict-cancel-back-btn" class="btn btn-secondary">&larr; Back</button>
+            <button type="button" id="meeting-conflict-cancel-abort-btn" class="btn btn-secondary">Cancel</button>
+            <button type="button" id="meeting-conflict-cancel-confirm-btn" class="btn" style="background: #dc2626; color: #ffffff;">Confirm Cancel Work</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 3: Confirm Meeting -->
+      <div id="meeting-step-3" style="display: none;">
+        <p id="meeting-confirm-prompt-desc" class="modal-desc" style="margin-bottom: 12px;">Please review and confirm your meeting details before saving:</p>
+
+        <div class="voice-preview-comparison">
+          <div class="voice-comparison-label">Date:</div>
+          <div id="meeting-confirm-date" class="voice-comparison-val" style="font-weight: 700;"></div>
+
+          <div class="voice-comparison-label">Meeting Title:</div>
+          <div id="meeting-confirm-title" class="voice-comparison-val" style="font-weight: 700; color: #2563eb;"></div>
+
+          <div class="voice-comparison-label">Time Slot:</div>
+          <div id="meeting-confirm-range" class="voice-comparison-val" style="font-size: 1.08rem; font-weight: 800; color: #16a34a;"></div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px;">
+            <div>
+              <div class="voice-comparison-label">Start Time:</div>
+              <div id="meeting-confirm-start" class="voice-comparison-val" style="margin-bottom: 0; font-weight: 700;"></div>
+            </div>
+            <div>
+              <div class="voice-comparison-label">End Time:</div>
+              <div id="meeting-confirm-end" class="voice-comparison-val" style="margin-bottom: 0; font-weight: 700;"></div>
+            </div>
+          </div>
+
+          <div class="voice-comparison-label" style="margin-top: 10px;">Duration:</div>
+          <div id="meeting-confirm-duration" class="voice-comparison-val" style="font-weight: 700;"></div>
+
+          <div id="meeting-confirm-resolution-block" style="display: none; border-top: 1px solid var(--slate-200); padding-top: 10px; margin-top: 10px;">
+            <div class="voice-comparison-label">Conflicting Work Update:</div>
+            <div id="meeting-confirm-conflict-summary" class="voice-comparison-val" style="font-weight: 600;"></div>
+
+            <div id="meeting-confirm-dest-label" class="voice-comparison-label" style="display: none;">Destination Slot:</div>
+            <div id="meeting-confirm-dest-slot" class="voice-comparison-val" style="display: none; font-weight: 700; color: #2563eb; margin-bottom: 0;"></div>
+          </div>
+        </div>
+
+        <div id="meeting-step3-error" class="field-error-text" style="display: none; margin-bottom: 12px;"></div>
+
+        <div class="modal-actions">
+          <button type="button" id="meeting-confirm-back-btn" class="btn btn-secondary">&larr; Back</button>
+          <button type="button" id="meeting-confirm-cancel-btn" class="btn btn-secondary">Cancel</button>
+          <button type="button" id="meeting-confirm-save-btn" class="btn btn-primary">Confirm</button>
+        </div>
       </div>
     </div>
   </dialog>
