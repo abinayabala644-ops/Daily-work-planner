@@ -1413,6 +1413,224 @@
       font-weight: 600;
     }
 
+    /* Voice Reminder Active Card & Next Work Banner */
+    .voice-reminder-active-card {
+      background: linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%);
+      border: 1px solid #93c5fd;
+      border-left: 6px solid #2563eb;
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.12);
+    }
+
+    .next-work-banner {
+      background: linear-gradient(135deg, #f0fdf4 0%, #ecfeff 100%);
+      border: 1px solid #86efac;
+      border-left: 6px solid #16a34a;
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 4px 14px rgba(22, 163, 74, 0.1);
+    }
+
+    .voice-reminder-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .voice-reminder-type-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.75rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 3px 10px;
+      border-radius: 9999px;
+      background: #dbeafe;
+      color: #1e40af;
+    }
+
+    .next-work-banner .voice-reminder-type-pill {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .voice-reminder-actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .btn-vr-action {
+      min-height: 38px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--slate-300);
+      background: #ffffff;
+      color: var(--slate-800);
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+    }
+
+    .btn-vr-action:hover {
+      background: var(--slate-100);
+      border-color: var(--slate-400);
+    }
+
+    .btn-vr-action.primary {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #ffffff;
+    }
+
+    .btn-vr-action.primary:hover {
+      background: #1d4ed8;
+    }
+
+    .btn-vr-action.success {
+      background: #16a34a;
+      border-color: #16a34a;
+      color: #ffffff;
+    }
+
+    .btn-vr-action.success:hover {
+      background: #15803d;
+    }
+
+    .btn-vr-action.danger {
+      border-color: #fca5a5;
+      color: #b91c1c;
+    }
+
+    .btn-vr-action.danger:hover {
+      background: #fef2f2;
+    }
+
+    /* Reminder Center Tabs & Settings */
+    .reminder-center-tabs {
+      display: flex;
+      gap: 8px;
+      margin: 10px 0 14px 0;
+      border-bottom: 1px solid var(--slate-200);
+      padding-bottom: 10px;
+    }
+
+    .reminder-tab-btn {
+      flex: 1;
+      min-height: 40px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--slate-300);
+      background: #f8fafc;
+      color: var(--slate-700);
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .reminder-tab-btn.active {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #ffffff;
+    }
+
+    .reminder-setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border: 1px solid var(--slate-200);
+      border-radius: 10px;
+      background: #f8fafc;
+      margin-bottom: 10px;
+    }
+
+    .reminder-setting-label-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .reminder-setting-title {
+      font-weight: 700;
+      font-size: 0.94rem;
+      color: var(--slate-900);
+    }
+
+    .reminder-setting-desc {
+      font-size: 0.8rem;
+      color: var(--slate-600);
+    }
+
+    .reminder-switch-input {
+      width: 20px;
+      height: 20px;
+      accent-color: #2563eb;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .personal-reminders-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 240px;
+      overflow-y: auto;
+      margin-top: 12px;
+    }
+
+    .personal-reminder-card {
+      border: 1px solid var(--slate-200);
+      border-left: 4px solid #2563eb;
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .personal-reminder-card.is-completed {
+      border-left-color: #16a34a;
+      background: #f0fdf4;
+    }
+
+    .personal-reminder-card.is-cancelled {
+      border-left-color: #dc2626;
+      background: #fef2f2;
+    }
+
+    .overrun-preview-item {
+      border: 1px solid var(--slate-200);
+      border-radius: 8px;
+      padding: 8px 12px;
+      background: #f8fafc;
+      margin-bottom: 8px;
+      font-size: 0.88rem;
+    }
+
 
     /* Save Section at bottom of Summary */
     .summary-save-section {
@@ -4354,6 +4572,66 @@
       color: #a7f3d0;
     }
 
+    [data-theme="dark"] .voice-reminder-active-card {
+      background: #172554;
+      border-color: #2563eb;
+      color: #f8fafc;
+    }
+
+    [data-theme="dark"] .next-work-banner {
+      background: #064e3b;
+      border-color: #059669;
+      color: #ecfdf5;
+    }
+
+    [data-theme="dark"] .btn-vr-action {
+      background: #1f2937;
+      border-color: #374151;
+      color: #f3f4f6;
+    }
+
+    [data-theme="dark"] .btn-vr-action:hover {
+      background: #374151;
+    }
+
+    [data-theme="dark"] .reminder-tab-btn {
+      background: #1f2937;
+      border-color: #374151;
+      color: #d1d5db;
+    }
+
+    [data-theme="dark"] .reminder-tab-btn.active {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #ffffff;
+    }
+
+    [data-theme="dark"] .reminder-setting-row,
+    [data-theme="dark"] .personal-reminder-card,
+    [data-theme="dark"] .overrun-preview-item {
+      background: #1f2937;
+      border-color: #374151;
+      color: #f3f4f6;
+    }
+
+    [data-theme="dark"] .reminder-setting-title {
+      color: #f9fafb;
+    }
+
+    [data-theme="dark"] .reminder-setting-desc {
+      color: #9ca3af;
+    }
+
+    [data-theme="dark"] .personal-reminder-card.is-completed {
+      background: #064e3b60;
+      border-color: #047857;
+    }
+
+    [data-theme="dark"] .personal-reminder-card.is-cancelled {
+      background: #7f1d1d60;
+      border-color: #b91c1c;
+    }
+
     [data-theme="dark"] .calendar-modal-header,
     [data-theme="dark"] .work-detail-header,
     [data-theme="dark"] .change-pwd-header {
@@ -4592,6 +4870,11 @@
           <span class="shortcuts-btn-icon" aria-hidden="true">📅</span>
           <span class="shortcuts-btn-text">Plan a Meeting</span>
         </button>
+        <button type="button" id="btn-top-reminders" class="btn-top-shortcuts"
+          aria-label="Voice Reminders & Settings" title="Personal Voice Reminders & Notification Settings">
+          <span class="shortcuts-btn-icon" aria-hidden="true">🔔</span>
+          <span class="shortcuts-btn-text">Reminders</span>
+        </button>
         <button type="button" id="btn-top-shortcuts-help" class="btn-top-shortcuts"
           aria-label="Keyboard Shortcuts" title="View Keyboard Shortcuts (?)">
           <span class="shortcuts-btn-icon" aria-hidden="true">⌨️</span>
@@ -4642,6 +4925,44 @@
         <p id="meeting-status-banner-details" class="reminder-banner-timing" style="color: inherit;"></p>
       </div>
       <button type="button" id="meeting-status-dismiss-btn" class="btn btn-secondary" style="min-height: 38px;">Dismiss</button>
+    </div>
+
+    <!-- ACTIVE VOICE REMINDER CARD (Tasks, Meetings & Personal Reminders) -->
+    <div id="voice-active-reminder-card" class="voice-reminder-active-card" role="alert" aria-live="assertive" style="display: none;">
+      <div class="voice-reminder-card-header">
+        <span id="voice-active-reminder-type" class="voice-reminder-type-pill">🔔 Voice Reminder</span>
+        <span id="voice-active-reminder-time" style="font-weight: 800; font-size: 0.9rem;"></span>
+      </div>
+      <div>
+        <p id="voice-active-reminder-title" style="margin: 0 0 4px 0; font-size: 1.02rem; font-weight: 800;"></p>
+        <p id="voice-active-reminder-client" style="margin: 0 0 4px 0; font-size: 0.88rem; font-weight: 600; display: none;"></p>
+        <p id="voice-active-reminder-message" style="margin: 0; font-size: 0.9rem;"></p>
+      </div>
+      <div class="voice-reminder-actions-row">
+        <button type="button" id="vr-start-work-btn" class="btn-vr-action primary">▶ Start Work</button>
+        <button type="button" id="vr-stop-voice-btn" class="btn-vr-action">🔇 Stop Voice</button>
+        <button type="button" id="vr-snooze-btn" class="btn-vr-action">⏰ Snooze (5m)</button>
+        <button type="button" id="vr-complete-btn" class="btn-vr-action success">✓ Mark Completed</button>
+        <button type="button" id="vr-dismiss-btn" class="btn-vr-action">Dismiss</button>
+      </div>
+    </div>
+
+    <!-- NEXT WORK VOICE ANNOUNCEMENT BANNER (After Meeting Completion / Overrun) -->
+    <div id="next-work-banner" class="next-work-banner" role="status" aria-live="polite" style="display: none;">
+      <div class="voice-reminder-card-header">
+        <span class="voice-reminder-type-pill">🚀 Next Scheduled Work</span>
+        <span id="next-work-banner-time" style="font-weight: 800; font-size: 0.9rem;"></span>
+      </div>
+      <div>
+        <p id="next-work-banner-title" style="margin: 0 0 4px 0; font-size: 1.02rem; font-weight: 800;"></p>
+        <p id="next-work-banner-details" style="margin: 0; font-size: 0.88rem;"></p>
+      </div>
+      <div class="voice-reminder-actions-row">
+        <button type="button" id="nw-start-work-btn" class="btn-vr-action success">▶ Start Work Now</button>
+        <button type="button" id="nw-snooze-btn" class="btn-vr-action">⏰ Snooze (5m)</button>
+        <button type="button" id="nw-complete-btn" class="btn-vr-action">✓ Mark Completed</button>
+        <button type="button" id="nw-dismiss-btn" class="btn-vr-action">Dismiss</button>
+      </div>
     </div>
 
 
@@ -5801,6 +6122,44 @@
         </div>
 
         <div class="form-group" style="margin-bottom: 12px;">
+          <label for="meeting-client-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Client / Person Name (Optional):</label>
+          <input type="text" id="meeting-client-input" class="time-input" placeholder="e.g. John / ABC Client" style="width: 100%; box-sizing: border-box;" />
+        </div>
+
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="meeting-details-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Meeting Details (Optional):</label>
+          <div class="task-input-with-voice">
+            <textarea id="meeting-details-input" class="textarea-box" rows="2" style="min-height: 52px;" placeholder="Agenda, link, or notes…"></textarea>
+            <button type="button" id="meeting-details-mic-btn" class="btn-voice-mic"
+              aria-label="Speak meeting details" title="Speak meeting details (Tamil / English)">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                <line x1="12" y1="19" x2="12" y2="23"></line>
+                <line x1="8" y1="23" x2="16" y2="23"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="meeting-reminder-msg-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Custom Voice Reminder Message (Optional):</label>
+          <div class="task-input-with-voice">
+            <input type="text" id="meeting-reminder-msg-input" class="time-input" placeholder='e.g. "You have a meeting now" or Tamil message'
+              style="width: 100%; box-sizing: border-box; padding-right: 44px; margin-bottom: 0;" />
+            <button type="button" id="meeting-reminder-msg-mic-btn" class="btn-voice-mic" style="top: 50%; transform: translateY(-50%); bottom: auto;"
+              aria-label="Speak custom reminder message" title="Speak custom reminder message (Tamil / English)">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                <line x1="12" y1="19" x2="12" y2="23"></line>
+                <line x1="8" y1="23" x2="16" y2="23"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 12px;">
           <label for="meeting-start-time-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Select Start Time:</label>
           <div class="meeting-start-controls-row">
             <div class="task-input-with-voice" style="flex: 1 1 200px;">
@@ -5984,6 +6343,17 @@
           <div class="voice-comparison-label" style="margin-top: 10px;">Duration:</div>
           <div id="meeting-confirm-duration" class="voice-comparison-val" style="font-weight: 700;"></div>
 
+          <div id="meeting-confirm-extra-block" style="display: none;">
+            <div id="meeting-confirm-client-label" class="voice-comparison-label" style="display: none;">Client / Person:</div>
+            <div id="meeting-confirm-client" class="voice-comparison-val" style="display: none; font-weight: 600;"></div>
+
+            <div id="meeting-confirm-details-label" class="voice-comparison-label" style="display: none;">Meeting Details:</div>
+            <div id="meeting-confirm-details" class="voice-comparison-val" style="display: none;"></div>
+
+            <div class="voice-comparison-label">Reminder Language &amp; Message:</div>
+            <div id="meeting-confirm-reminder-info" class="voice-comparison-val" style="margin-bottom: 0;"></div>
+          </div>
+
           <div id="meeting-confirm-resolution-block" style="display: none; border-top: 1px solid var(--slate-200); padding-top: 10px; margin-top: 10px;">
             <div class="voice-comparison-label">Conflicting Work Update:</div>
             <div id="meeting-confirm-conflict-summary" class="voice-comparison-val" style="font-weight: 600;"></div>
@@ -5999,6 +6369,233 @@
           <button type="button" id="meeting-confirm-back-btn" class="btn btn-secondary">&larr; Back</button>
           <button type="button" id="meeting-confirm-cancel-btn" class="btn btn-secondary">Cancel</button>
           <button type="button" id="meeting-confirm-save-btn" class="btn btn-primary">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Meeting Overrun Management Modal -->
+  <dialog id="meeting-overrun-dialog">
+    <div class="modal-box" style="max-width: 500px;">
+      <div class="shortcuts-dialog-header">
+        <div class="shortcuts-dialog-title-wrap">
+          <span style="font-size: 1.3rem;" aria-hidden="true">⏱️</span>
+          <h3 class="modal-title" style="margin: 0;">Meeting End Time Reached</h3>
+        </div>
+        <button type="button" id="overrun-close-btn" class="calendar-close-btn" aria-label="Close dialog">&times;</button>
+      </div>
+
+      <div class="voice-preview-comparison" style="margin-bottom: 12px;">
+        <div class="voice-comparison-label">Scheduled Meeting:</div>
+        <div id="overrun-meeting-title" class="voice-comparison-val" style="font-weight: 800; color: #2563eb;"></div>
+        <div class="voice-comparison-label">Planned Time Slot:</div>
+        <div id="overrun-meeting-range" class="voice-comparison-val" style="font-weight: 700; margin-bottom: 0;"></div>
+      </div>
+
+      <div class="meeting-assistant-prompt-box" style="margin-bottom: 14px;">
+        <p id="overrun-question-text" class="meeting-assistant-prompt-title">Is your meeting still going on?</p>
+        <p id="overrun-question-sub" class="meeting-assistant-prompt-sub">Choose an option below to keep your planner in sync.</p>
+      </div>
+
+      <!-- Step A: Ask Yes / No -->
+      <div id="overrun-choice-panel" class="voice-action-choice-grid" style="margin-top: 8px; margin-bottom: 12px;">
+        <button type="button" id="overrun-yes-btn" class="voice-choice-card">
+          <span class="voice-choice-icon" aria-hidden="true">⏳</span>
+          <div>
+            <div class="voice-choice-title">Yes, Meeting is Still Going On.</div>
+            <p class="voice-choice-desc">Enter or confirm actual meeting end time and preview revised upcoming tasks.</p>
+          </div>
+        </button>
+
+        <button type="button" id="overrun-no-btn" class="voice-choice-card">
+          <span class="voice-choice-icon" aria-hidden="true">✅</span>
+          <div>
+            <div class="voice-choice-title">No, Meeting Completed.</div>
+            <p class="voice-choice-desc">Keep existing schedule unchanged and view/start your next scheduled work.</p>
+          </div>
+        </button>
+      </div>
+
+      <!-- Step B: Overrun Actual End Time & Revised Schedule Preview -->
+      <div id="overrun-yes-panel" style="display: none;">
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="overrun-actual-end-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Actual Meeting End Time:</label>
+          <div class="meeting-start-controls-row">
+            <input type="text" id="overrun-actual-end-input" class="time-input" placeholder="e.g. 5:30 PM" style="flex: 1 1 180px; margin-bottom: 0;" />
+            <button type="button" id="overrun-now-btn" class="meeting-now-btn">Now</button>
+          </div>
+        </div>
+
+        <div id="overrun-preview-container" style="margin-bottom: 12px;">
+          <div class="voice-comparison-label" style="margin-bottom: 6px;">Revised Schedule Preview (Original &rarr; Revised):</div>
+          <div id="overrun-preview-list" style="max-height: 200px; overflow-y: auto;"></div>
+        </div>
+
+        <div id="overrun-error-banner" class="field-error-text" style="display: none; margin-bottom: 10px;"></div>
+
+        <div class="modal-actions">
+          <button type="button" id="overrun-back-btn" class="btn btn-secondary">&larr; Back</button>
+          <button type="button" id="overrun-cancel-btn" class="btn btn-secondary">Cancel</button>
+          <button type="button" id="overrun-confirm-revised-btn" class="btn btn-primary">Confirm Revised Schedule</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: AI Personal Voice Reminder Assistant & Reminder Settings -->
+  <dialog id="voice-reminders-dialog">
+    <div class="modal-box" style="max-width: 540px;">
+      <div class="shortcuts-dialog-header">
+        <div class="shortcuts-dialog-title-wrap">
+          <span style="font-size: 1.3rem;" aria-hidden="true">🔔</span>
+          <h3 class="modal-title" style="margin: 0;">Voice Reminder Assistant</h3>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <button type="button" id="vr-enable-audio-top-btn" class="meeting-lang-pill active" title="Enable / Test Voice Audio">🔊 Enable Voice</button>
+          <button type="button" id="voice-reminders-close-btn" class="calendar-close-btn" aria-label="Close Reminder Assistant">&times;</button>
+        </div>
+      </div>
+
+      <div class="reminder-center-tabs" role="tablist" aria-label="Reminder Assistant Sections">
+        <button type="button" id="vr-tab-btn-personal" class="reminder-tab-btn active" role="tab" aria-selected="true">Personal Reminders</button>
+        <button type="button" id="vr-tab-btn-settings" class="reminder-tab-btn" role="tab" aria-selected="false">Reminder Settings</button>
+      </div>
+
+      <!-- TAB 1: Create & Manage Personal Voice Reminders -->
+      <div id="vr-tab-panel-personal">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+          <div>
+            <label for="pr-type-select" class="form-label" style="font-weight: 700; margin-bottom: 4px;">Activity Type:</label>
+            <select id="pr-type-select" class="time-select" style="min-height: 42px; font-size: 0.92rem;">
+              <option value="meeting">Meeting</option>
+              <option value="client_call">Client Call</option>
+              <option value="phone_call">Phone Call</option>
+              <option value="personal">Personal Task</option>
+              <option value="important">Important Work</option>
+              <option value="custom">Custom Activity</option>
+            </select>
+          </div>
+          <div>
+            <label for="pr-lang-select" class="form-label" style="font-weight: 700; margin-bottom: 4px;">Voice Language:</label>
+            <select id="pr-lang-select" class="time-select" style="min-height: 42px; font-size: 0.92rem;">
+              <option value="en">English</option>
+              <option value="ta">தமிழ் (Tamil)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 10px;">
+          <label for="pr-title-input" class="form-label" style="font-weight: 700; margin-bottom: 4px;">Reminder Title:</label>
+          <input type="text" id="pr-title-input" class="time-input" placeholder="e.g. Call client about project review" style="width: 100%; box-sizing: border-box;" />
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+          <div>
+            <label for="pr-date-input" class="form-label" style="font-weight: 700; margin-bottom: 4px;">Date:</label>
+            <input type="date" id="pr-date-input" class="time-input" style="width: 100%; box-sizing: border-box;" />
+          </div>
+          <div>
+            <label for="pr-time-input" class="form-label" style="font-weight: 700; margin-bottom: 4px;">Time:</label>
+            <div class="meeting-start-controls-row" style="gap: 4px;">
+              <input type="text" id="pr-time-input" class="time-input" placeholder="e.g. 3:30 PM" style="flex: 1 1 100px; margin-bottom: 0; min-width: 0;" />
+              <button type="button" id="pr-time-now-btn" class="meeting-now-btn" style="padding: 6px 10px; min-height: 40px; font-size: 0.82rem;">Now</button>
+              <button type="button" id="pr-time-mic-btn" class="btn-voice-mic" style="position: static; transform: none; flex-shrink: 0;" aria-label="Speak reminder time" title="Speak time">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                  <line x1="12" y1="19" x2="12" y2="23"></line>
+                  <line x1="8" y1="23" x2="16" y2="23"></line>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+          <div>
+            <label for="pr-client-input" class="form-label" style="font-weight: 700; margin-bottom: 4px;">Person / Client (Optional):</label>
+            <input type="text" id="pr-client-input" class="time-input" placeholder="e.g. Priya / Client" style="width: 100%; box-sizing: border-box;" />
+          </div>
+          <div>
+            <label for="pr-details-input" class="form-label" style="font-weight: 700; margin-bottom: 4px;">Details (Optional):</label>
+            <input type="text" id="pr-details-input" class="time-input" placeholder="Short note…" style="width: 100%; box-sizing: border-box;" />
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 10px;">
+          <label for="pr-message-input" class="form-label" style="font-weight: 700; margin-bottom: 4px;">Custom Voice Reminder Message (Optional):</label>
+          <div class="task-input-with-voice">
+            <input type="text" id="pr-message-input" class="time-input" placeholder='e.g. "Ippo client-ku call pannanum." or leave blank for default'
+              style="width: 100%; box-sizing: border-box; padding-right: 44px; margin-bottom: 0;" />
+            <button type="button" id="pr-message-mic-btn" class="btn-voice-mic" style="top: 50%; transform: translateY(-50%); bottom: auto;"
+              aria-label="Speak custom reminder message" title="Speak message (Tamil / English)">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                <line x1="12" y1="19" x2="12" y2="23"></line>
+                <line x1="8" y1="23" x2="16" y2="23"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="pr-form-error" class="field-error-text" style="display: none; margin-bottom: 8px;"></div>
+        <div id="pr-form-success" class="save-message-box save-message-success" style="display: none; margin-bottom: 8px; padding: 8px 12px; font-size: 0.86rem;"></div>
+
+        <div style="display: flex; justify-content: flex-end; margin-bottom: 12px;">
+          <button type="button" id="pr-save-btn" class="btn btn-primary" style="min-height: 40px;">+ Save Reminder</button>
+        </div>
+
+        <div style="border-top: 1px solid var(--slate-200); padding-top: 10px;">
+          <div class="voice-comparison-label">Saved Personal Reminders:</div>
+          <div id="personal-reminders-list" class="personal-reminders-list" role="region" aria-label="Saved Personal Reminders"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: Reminder Settings -->
+      <div id="vr-tab-panel-settings" style="display: none;">
+        <div class="reminder-setting-row">
+          <div class="reminder-setting-label-wrap">
+            <label for="setting-voice-toggle" class="reminder-setting-title">Voice Reminders (Text-to-Speech)</label>
+            <span class="reminder-setting-desc">Automatically speak tasks, meetings, and next work while this site is open or minimized.</span>
+          </div>
+          <input type="checkbox" id="setting-voice-toggle" class="reminder-switch-input" checked />
+        </div>
+
+        <div class="reminder-setting-row">
+          <div class="reminder-setting-label-wrap">
+            <label for="setting-push-toggle" class="reminder-setting-title">Background &amp; Closed-Site Push Notifications</label>
+            <span class="reminder-setting-desc">Receive browser / OS notifications when tabs are in background or website is closed (requires notification permission &amp; Web Push setup).</span>
+          </div>
+          <input type="checkbox" id="setting-push-toggle" class="reminder-switch-input" />
+        </div>
+
+        <div class="reminder-setting-row">
+          <div class="reminder-setting-label-wrap">
+            <label for="setting-default-lang" class="reminder-setting-title">Default Voice Language</label>
+            <span class="reminder-setting-desc">Language used for Next Work &amp; default reminders.</span>
+          </div>
+          <select id="setting-default-lang" class="time-select" style="width: auto; min-width: 130px; min-height: 38px; font-size: 0.88rem;">
+            <option value="en">English</option>
+            <option value="ta">தமிழ் (Tamil)</option>
+          </select>
+        </div>
+
+        <div class="voice-preview-comparison" style="margin-top: 12px;">
+          <div class="voice-comparison-label">Audio &amp; Notification Status:</div>
+          <div id="setting-permission-status" class="voice-comparison-val" style="font-weight: 600; margin-bottom: 6px;"></div>
+          <div id="setting-timezone-info" class="voice-comparison-val" style="font-size: 0.84rem; margin-bottom: 6px;"></div>
+          <div id="setting-blocked-instructions" class="field-error-text" style="display: none; margin-top: 6px; font-size: 0.82rem; line-height: 1.45;">
+            Notifications are currently blocked in your browser. To enable them: click the lock/tune icon next to the website address bar &rarr; Site Settings &rarr; set Notifications to <strong>Allow</strong>, then reload or toggle Push Notifications back ON.
+          </div>
+          <div id="setting-push-info-note" style="font-size: 0.8rem; color: #64748b; margin-top: 6px; line-height: 1.4;">
+            Note: Browser Speech Synthesis speaks reminders while this website is open (including minimized/background tabs as browser power settings allow). When the website is completely closed, server-side Web Push via Service Worker delivers system notifications without speech playback.
+          </div>
+        </div>
+
+        <div class="modal-actions" style="margin-top: 14px; justify-content: space-between;">
+          <button type="button" id="setting-test-voice-btn" class="btn btn-secondary">🔊 Test Voice Audio</button>
+          <button type="button" id="setting-done-btn" class="btn btn-primary">Done</button>
         </div>
       </div>
     </div>
