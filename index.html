@@ -35,6 +35,7 @@
       align-items: center;
       justify-content: flex-start;
       gap: 10px;
+      width: 100%;
     }
 
     .app-title {
@@ -65,55 +66,96 @@
     }
 
     .top-buttons-row {
-      display: inline-flex;
+      display: flex;
       justify-content: flex-end;
       align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
+      gap: 7px;
+      flex-wrap: nowrap;
+      width: 100%;
       margin-left: auto;
     }
 
+    @media (max-width: 767px) {
+      .top-buttons-row {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        gap: 8px;
+      }
+    }
+
     .btn-top-board {
-      min-height: 44px;
-      padding: 8px 16px;
-      font-size: 0.88rem;
+      min-height: 38px;
+      padding: 7px 12px;
+      font-size: 0.82rem;
       font-weight: 700;
       font-family: inherit;
-      color: var(--slate-700);
-      background: var(--slate-100);
-      border: 1px solid var(--slate-300);
-      border-radius: 8px;
+      line-height: 1.2;
+      color: #166534;
+      background: #dcfce7;
+      border: 1px solid #bbf7d0;
+      border-radius: 10px;
       cursor: pointer;
       transition: all 0.15s ease;
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
     }
 
     .btn-top-theme,
     .btn-top-shortcuts {
-      min-height: 44px;
-      padding: 8px 14px;
-      font-size: 0.88rem;
+      min-height: 38px;
+      padding: 7px 12px;
+      font-size: 0.82rem;
       font-weight: 700;
       font-family: inherit;
-      color: var(--slate-700);
-      background: var(--slate-100);
-      border: 1px solid var(--slate-300);
-      border-radius: 8px;
+      line-height: 1.2;
+      color: #155e75;
+      background: #cffafe;
+      border: 1px solid #a5f3fc;
+      border-radius: 10px;
       cursor: pointer;
       transition: all 0.15s ease;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: 5px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
     }
 
-    .btn-top-theme:hover,
+    #btn-top-plan-meeting {
+      background: #e0e7ff;
+      color: #3730a3;
+      border-color: #c7d2fe;
+    }
+
+    #btn-top-plan-meeting:hover {
+      background: #c7d2fe;
+      color: #312e81;
+      border-color: #a5b4fc;
+    }
+
+    .btn-top-theme {
+      background: #fef3c7;
+      color: #92400e;
+      border-color: #fde68a;
+    }
+
+    .btn-top-theme:hover {
+      background: #fde68a;
+      color: #78350f;
+      border-color: #fcd34d;
+    }
+
     .btn-top-shortcuts:hover {
-      background: var(--slate-200);
-      color: var(--slate-900);
-      border-color: var(--slate-400);
+      background: #a5f3fc;
+      color: #164e63;
+      border-color: #67e8f9;
     }
 
     .btn-top-theme:focus-visible,
@@ -287,9 +329,9 @@
     }
 
     .btn-top-board:hover {
-      background: var(--slate-200);
-      color: var(--slate-900);
-      border-color: var(--slate-400);
+      background: #bbf7d0;
+      color: #14532d;
+      border-color: #86efac;
     }
 
     .btn-top-board:focus-visible {
@@ -388,26 +430,30 @@
     }
 
     .btn-logout {
-      min-height: 44px;
-      padding: 8px 16px;
-      font-size: 0.88rem;
-      font-weight: 600;
+      min-height: 38px;
+      padding: 7px 12px;
+      font-size: 0.82rem;
+      font-weight: 700;
       font-family: inherit;
-      color: var(--slate-600);
-      background: transparent;
-      border: 1px solid var(--slate-300);
-      border-radius: 8px;
+      line-height: 1.2;
+      color: #be123c;
+      background: #ffe4e6;
+      border: 1px solid #fecdd3;
+      border-radius: 10px;
       cursor: pointer;
       transition: all 0.15s ease;
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      white-space: nowrap;
+      flex-shrink: 0;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
     }
 
     .btn-logout:hover {
-      background: var(--slate-100);
-      color: var(--slate-900);
-      border-color: var(--slate-400);
+      background: #fecdd3;
+      color: #9f1239;
+      border-color: #fda4af;
     }
 
     .btn-logout:focus-visible {
@@ -417,27 +463,31 @@
 
     .btn-top-summary,
     .btn-top-change-pwd {
-      min-height: 44px;
-      padding: 8px 16px;
-      font-size: 0.88rem;
-      font-weight: 600;
+      min-height: 38px;
+      padding: 7px 12px;
+      font-size: 0.82rem;
+      font-weight: 700;
       font-family: inherit;
-      color: var(--slate-700);
-      background: #ffffff;
-      border: 1px solid var(--slate-300);
-      border-radius: 8px;
+      line-height: 1.2;
+      color: #6b21a8;
+      background: #f3e8ff;
+      border: 1px solid #e9d5ff;
+      border-radius: 10px;
       cursor: pointer;
       transition: all 0.15s ease;
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      white-space: nowrap;
+      flex-shrink: 0;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
     }
 
     .btn-top-summary:hover,
     .btn-top-change-pwd:hover {
-      background: var(--slate-100);
-      color: var(--slate-900);
-      border-color: var(--slate-400);
+      background: #e9d5ff;
+      color: #581c87;
+      border-color: #d8b4fe;
     }
 
     .btn-top-summary:focus-visible,
@@ -825,37 +875,47 @@
       margin-top: 0;
     }
 
+    .planner-header-tools {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
     .btn-date-voice-mic {
-      width: 32px;
-      height: 32px;
+      width: 44px;
+      height: 44px;
       padding: 0;
-      border: 1px solid var(--slate-300);
-      border-radius: 50%;
-      background: var(--slate-100);
-      color: #64748b;
+      border: 2px solid #c7d2fe;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 52%, #ec4899 100%);
+      color: #ffffff;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      transition: all 0.15s ease;
+      box-shadow: 0 3px 10px rgba(99, 102, 241, 0.28);
+      transition: all 0.18s ease;
       flex-shrink: 0;
     }
 
     .btn-date-voice-mic:hover {
-      background: #eff6ff;
-      color: #2563eb;
-      border-color: #93c5fd;
+      transform: translateY(-1px) scale(1.04);
+      background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 52%, #db2777 100%);
+      color: #ffffff;
+      border-color: #a5b4fc;
+      box-shadow: 0 5px 14px rgba(124, 58, 237, 0.36);
     }
 
     .btn-date-voice-mic:focus-visible {
-      outline: 2px solid #2563eb;
+      outline: 2px solid #6366f1;
       outline-offset: 2px;
     }
 
     .btn-date-voice-mic.listening {
-      background: #ef4444;
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
       color: #ffffff;
-      border-color: #dc2626;
+      border-color: #fecaca;
       animation: pulse-mic 1.4s infinite;
     }
 
@@ -993,6 +1053,59 @@
       outline: 2px solid #2563eb;
       outline-offset: 1px;
       box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+    }
+
+    /* Slot Task Reminder Bell Toggle (Notification Only vs Notification + Alarm) */
+    .slot-task-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-slot-reminder-bell {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 9999px;
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      color: #475569;
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+
+    .btn-slot-reminder-bell:hover {
+      background: #eef2ff;
+      border-color: #818cf8;
+      color: #4338ca;
+      transform: translateY(-1px);
+    }
+
+    .btn-slot-reminder-bell:focus-visible {
+      outline: 2px solid #2563eb;
+      outline-offset: 2px;
+    }
+
+    .btn-slot-reminder-bell.alarm-on {
+      background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+      border-color: #f59e0b;
+      color: #92400e;
+      box-shadow: 0 3px 10px rgba(245, 158, 11, 0.28);
+    }
+
+    .btn-slot-reminder-bell.alarm-on:hover {
+      background: linear-gradient(135deg, #fde68a 0%, #fcd34d 100%);
+      border-color: #d97706;
+      color: #78350f;
     }
 
     /* Voice-to-Text Input Container & Mic Button */
@@ -4207,36 +4320,78 @@
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
     }
 
-    [data-theme="dark"] .btn-top-board,
-    [data-theme="dark"] .btn-top-summary,
-    [data-theme="dark"] .btn-top-change-pwd,
-    [data-theme="dark"] .btn-top-theme,
-    [data-theme="dark"] .btn-top-shortcuts {
-      background: #1f2937;
-      color: #f3f4f6;
-      border-color: #374151;
+    [data-theme="dark"] .btn-top-board {
+      background: #14532d;
+      color: #dcfce7;
+      border-color: #166534;
     }
 
-    [data-theme="dark"] .btn-top-board:hover,
-    [data-theme="dark"] .btn-top-summary:hover,
-    [data-theme="dark"] .btn-top-change-pwd:hover,
-    [data-theme="dark"] .btn-top-theme:hover,
-    [data-theme="dark"] .btn-top-shortcuts:hover {
-      background: #374151;
+    [data-theme="dark"] .btn-top-board:hover {
+      background: #166534;
       color: #ffffff;
-      border-color: #4b5563;
+      border-color: #22c55e;
+    }
+
+    [data-theme="dark"] .btn-top-summary,
+    [data-theme="dark"] .btn-top-change-pwd {
+      background: #4c1d95;
+      color: #f3e8ff;
+      border-color: #6d28d9;
+    }
+
+    [data-theme="dark"] .btn-top-summary:hover,
+    [data-theme="dark"] .btn-top-change-pwd:hover {
+      background: #5b21b6;
+      color: #ffffff;
+      border-color: #8b5cf6;
+    }
+
+    [data-theme="dark"] #btn-top-plan-meeting {
+      background: #312e81;
+      color: #e0e7ff;
+      border-color: #4338ca;
+    }
+
+    [data-theme="dark"] #btn-top-plan-meeting:hover {
+      background: #3730a3;
+      color: #ffffff;
+      border-color: #6366f1;
+    }
+
+    [data-theme="dark"] .btn-top-shortcuts {
+      background: #164e63;
+      color: #cffafe;
+      border-color: #0e7490;
+    }
+
+    [data-theme="dark"] .btn-top-shortcuts:hover {
+      background: #155e75;
+      color: #ffffff;
+      border-color: #06b6d4;
+    }
+
+    [data-theme="dark"] .btn-top-theme {
+      background: #78350f;
+      color: #fef3c7;
+      border-color: #b45309;
+    }
+
+    [data-theme="dark"] .btn-top-theme:hover {
+      background: #92400e;
+      color: #ffffff;
+      border-color: #d97706;
     }
 
     [data-theme="dark"] .btn-logout {
-      background: #1f2937;
-      color: #f87171;
-      border-color: #374151;
+      background: #7f1d1d;
+      color: #ffe4e6;
+      border-color: #991b1b;
     }
 
     [data-theme="dark"] .btn-logout:hover {
-      background: #7f1d1d;
+      background: #991b1b;
       color: #ffffff;
-      border-color: #991b1b;
+      border-color: #ef4444;
     }
 
     [data-theme="dark"] .time-input,
@@ -4410,20 +4565,20 @@
     }
 
     [data-theme="dark"] .btn-date-voice-mic {
-      background: #1e293b;
-      border-color: #374151;
-      color: #94a3b8;
+      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 52%, #ec4899 100%);
+      border-color: #818cf8;
+      color: #ffffff;
     }
 
     [data-theme="dark"] .btn-date-voice-mic:hover {
-      background: #1e3a8a30;
-      border-color: #3b82f6;
-      color: #60a5fa;
+      background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 52%, #db2777 100%);
+      border-color: #a5b4fc;
+      color: #ffffff;
     }
 
     [data-theme="dark"] .btn-date-voice-mic.listening {
-      background: #ef4444;
-      border-color: #dc2626;
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+      border-color: #fecaca;
       color: #ffffff;
     }
 
@@ -4435,6 +4590,31 @@
       background: #334155;
       color: #60a5fa;
       border-color: #475569;
+    }
+
+    [data-theme="dark"] .btn-slot-reminder-bell {
+      background: #1e293b;
+      border-color: #475569;
+      color: #cbd5e1;
+    }
+
+    [data-theme="dark"] .btn-slot-reminder-bell:hover {
+      background: #312e81;
+      border-color: #818cf8;
+      color: #e0e7ff;
+    }
+
+    [data-theme="dark"] .btn-slot-reminder-bell.alarm-on {
+      background: linear-gradient(135deg, #78350f 0%, #92400e 100%);
+      border-color: #fbbf24;
+      color: #fef3c7;
+      box-shadow: 0 3px 12px rgba(251, 191, 36, 0.25);
+    }
+
+    [data-theme="dark"] .btn-slot-reminder-bell.alarm-on:hover {
+      background: linear-gradient(135deg, #92400e 0%, #b45309 100%);
+      border-color: #fcd34d;
+      color: #ffffff;
     }
 
     [data-theme="dark"] .voice-lang-btn,
@@ -4863,17 +5043,12 @@
         <img src="images/happy.svg" alt="" class="app-title-smiley" aria-hidden="true" />
       </div>
 
-      <!-- Row 2: Right-aligned buttons -->
+      <!-- Row 2: Right-aligned single-row buttons -->
       <div class="top-buttons-row">
         <button type="button" id="btn-top-plan-meeting" class="btn-top-shortcuts"
           aria-label="Plan a Meeting" title="Plan a Meeting (Tamil / English)">
           <span class="shortcuts-btn-icon" aria-hidden="true">📅</span>
           <span class="shortcuts-btn-text">Plan a Meeting</span>
-        </button>
-        <button type="button" id="btn-top-reminders" class="btn-top-shortcuts"
-          aria-label="Voice Reminders & Settings" title="Personal Voice Reminders & Notification Settings">
-          <span class="shortcuts-btn-icon" aria-hidden="true">🔔</span>
-          <span class="shortcuts-btn-text">Reminders</span>
         </button>
         <button type="button" id="btn-top-shortcuts-help" class="btn-top-shortcuts"
           aria-label="Keyboard Shortcuts" title="View Keyboard Shortcuts (?)">
@@ -4890,6 +5065,10 @@
           </span>
           <span class="theme-btn-text">Dark</span>
         </button>
+        <button type="button" id="btn-top-my-work-board" class="btn-top-board" style="display: none;"
+          aria-label="Return to My Work Board">
+          My Work Board
+        </button>
         <button type="button" id="btn-top-change-password" class="btn-top-change-pwd" style="display: none;"
           aria-label="Change Password">
           Change Password
@@ -4897,10 +5076,6 @@
         <button type="button" id="btn-top-daily-summary" class="btn-top-summary" style="display: none;"
           aria-label="Open Daily Work Summary">
           Daily Work Summary
-        </button>
-        <button type="button" id="btn-top-my-work-board" class="btn-top-board" style="display: none;"
-          aria-label="Return to My Work Board">
-          My Work Board
         </button>
         <button type="button" id="btn-logout" class="btn-logout" aria-label="Log out of Daily Work Planner">
           Log out
@@ -4930,7 +5105,7 @@
     <!-- ACTIVE VOICE REMINDER CARD (Tasks, Meetings & Personal Reminders) -->
     <div id="voice-active-reminder-card" class="voice-reminder-active-card" role="alert" aria-live="assertive" style="display: none;">
       <div class="voice-reminder-card-header">
-        <span id="voice-active-reminder-type" class="voice-reminder-type-pill">🔔 Voice Reminder</span>
+        <span id="voice-active-reminder-type" class="voice-reminder-type-pill">⏰ Active Reminder</span>
         <span id="voice-active-reminder-time" style="font-weight: 800; font-size: 0.9rem;"></span>
       </div>
       <div>
@@ -5139,21 +5314,33 @@
     <!-- PAGE 1: SCHEDULE SETUP -->
     <div id="view-settings" class="card views">
       <div class="header-row">
-        <div style="display: flex; align-items: center; gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
           <div>
             <h1 class="header-title">Daily Work Planner</h1>
             <p class="header-subtitle">Plan your day one slot at a time</p>
           </div>
-          <button type="button" id="calendar-toggle-btn" class="btn-icon" aria-label="Open monthly calendar"
-            title="Open monthly calendar">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-              <line x1="16" y1="2" x2="16" y2="6"></line>
-              <line x1="8" y1="2" x2="8" y2="6"></line>
-              <line x1="3" y1="10" x2="21" y2="10"></line>
-            </svg>
-          </button>
+          <div class="planner-header-tools">
+            <button type="button" id="calendar-toggle-btn" class="btn-icon" aria-label="Open monthly calendar"
+              title="Open monthly calendar">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+            </button>
+            <button type="button" id="btn-date-time-voice-mic" class="btn-date-voice-mic"
+              aria-label="Speak starting and ending time" title="Speak starting and ending time (Tamil / English)">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                <line x1="12" y1="19" x2="12" y2="23"></line>
+                <line x1="8" y1="23" x2="16" y2="23"></line>
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -5164,19 +5351,7 @@
           <button type="button" id="btn-today" class="date-nav-btn" aria-pressed="true">Today</button>
           <button type="button" id="btn-tomorrow" class="date-nav-btn" aria-pressed="false">Tomorrow</button>
         </div>
-        <div class="date-display-row-with-mic">
-          <div id="selected-date-text" class="selected-date-display"></div>
-          <button type="button" id="btn-date-time-voice-mic" class="btn-date-voice-mic"
-            aria-label="Speak starting and ending time" title="Speak starting and ending time (Tamil / English)">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-              <line x1="12" y1="19" x2="12" y2="23"></line>
-              <line x1="8" y1="23" x2="16" y2="23"></line>
-            </svg>
-          </button>
-        </div>
+        <div id="selected-date-text" class="selected-date-display"></div>
       </div>
 
       <div class="form-group">
@@ -5245,7 +5420,19 @@
         style="display: none; margin-bottom: 16px; font-size: 0.88rem; font-weight: 600;"></div>
 
       <div class="form-group" style="margin-bottom: 20px;">
-        <label for="slot-task-input" class="form-label">Work for this slot</label>
+        <div class="slot-task-label-row">
+          <label for="slot-task-input" class="form-label" style="margin-bottom: 0;">Work for this slot</label>
+          <button type="button" id="slot-reminder-bell-btn" class="btn-slot-reminder-bell" aria-pressed="false"
+            aria-label="Toggle audible alarm for this task"
+            title="Notification is enabled by default. Click the bell to enable Notification + Audible Alarm for this task.">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+            <span id="slot-reminder-bell-label">Notification Only</span>
+          </button>
+        </div>
         <div class="task-input-with-voice">
           <textarea id="slot-task-input" class="textarea-box"
             placeholder="Type what you plan to do in this slot…"></textarea>
@@ -6160,10 +6347,11 @@
         </div>
 
         <div class="form-group" style="margin-bottom: 12px;">
-          <label for="meeting-start-time-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Select Start Time:</label>
-          <div class="meeting-start-controls-row">
+          <label for="meeting-start-time-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">Starting Time &amp; Ending Time:</label>
+          <div class="meeting-start-controls-row" style="margin-bottom: 8px;">
             <div class="task-input-with-voice" style="flex: 1 1 200px;">
-              <input type="text" id="meeting-start-time-input" class="time-input" placeholder='e.g. 10:00 AM'
+              <input type="text" id="meeting-start-time-input" class="time-input" placeholder='Start e.g. 10:00 AM'
+                aria-label="Meeting starting time"
                 style="width: 100%; box-sizing: border-box; padding-right: 44px; margin-bottom: 0;" />
               <button type="button" id="meeting-start-mic-btn" class="btn-voice-mic" style="top: 50%; transform: translateY(-50%); bottom: auto;"
                 aria-label="Speak meeting start time" title="Speak start time (Tamil / English)">
@@ -6177,6 +6365,12 @@
             </div>
             <button type="button" id="meeting-start-now-btn" class="meeting-now-btn">Now</button>
           </div>
+          <div>
+            <label for="meeting-end-time-input" class="form-label" style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; color: var(--slate-600);">Ending Time (auto-calculated or edit manually):</label>
+            <input type="text" id="meeting-end-time-input" class="time-input" placeholder='End e.g. 10:30 AM'
+              aria-label="Meeting ending time"
+              style="width: 100%; box-sizing: border-box; margin-bottom: 0;" />
+          </div>
         </div>
 
         <div id="meeting-calculated-box" class="meeting-calculated-preview" style="display: none;"></div>
@@ -6188,129 +6382,51 @@
         <div class="modal-actions" style="margin-top: 14px;">
           <button type="button" id="meeting-step2-back-btn" class="btn btn-secondary">&larr; Back</button>
           <button type="button" id="meeting-step2-cancel-btn" class="btn btn-secondary">Cancel</button>
-          <button type="button" id="meeting-step2-next-btn" class="btn btn-primary">Review &rarr;</button>
+          <button type="button" id="meeting-step2-next-btn" class="btn btn-primary">Book Meeting &rarr;</button>
         </div>
       </div>
 
-      <!-- STEP 2B: Conflict Resolution (Only when existing work overlaps requested meeting time) -->
+      <!-- STEP 2B: Conflict Resolution (Override vs Cancel) -->
       <div id="meeting-step-conflict" style="display: none;">
-        <!-- Sub-view A: Choose Conflict Option -->
+        <!-- Sub-view A: Conflict Warning with Override and Cancel options -->
         <div id="meeting-conflict-choose-panel">
           <div class="meeting-assistant-prompt-box" style="border-left-color: #f59e0b; background: #fffbeb; border-color: #fde68a; color: #78350f; margin-top: 0;">
-            <p id="meeting-conflict-header-title" class="meeting-assistant-prompt-title" style="color: inherit;">Schedule Conflict Detected</p>
-            <p id="meeting-conflict-header-sub" class="meeting-assistant-prompt-sub" style="color: inherit;">Your meeting takes priority at the selected time. How would you like to handle the overlapping existing work?</p>
+            <p id="meeting-conflict-header-title" class="meeting-assistant-prompt-title" style="color: inherit;">⚠️ Schedule Conflict Detected</p>
+            <p id="meeting-conflict-header-sub" class="meeting-assistant-prompt-sub" style="color: inherit;">⚠️ This time is already occupied by another task. There is a scheduling conflict. Would you like to override the existing schedule or cancel this meeting?</p>
           </div>
 
-          <div class="voice-preview-comparison" style="margin-bottom: 12px;">
-            <div class="voice-comparison-label">Conflicting Work Slot:</div>
-            <div id="meeting-conflict-slot-label" class="voice-comparison-val" style="font-weight: 800; color: #b91c1c;"></div>
-
-            <div class="voice-comparison-label">Existing Task Title:</div>
-            <div id="meeting-conflict-task-title" class="voice-comparison-val" style="font-weight: 700;"></div>
-
-            <div class="voice-comparison-label">Existing Timing:</div>
-            <div id="meeting-conflict-task-time" class="voice-comparison-val" style="font-weight: 700;"></div>
+          <div class="voice-preview-comparison" style="margin-bottom: 14px;">
+            <div class="voice-comparison-label">Conflicting Existing Work:</div>
+            <div id="meeting-conflict-list" class="voice-comparison-val" style="font-weight: 700; color: #b91c1c;"></div>
 
             <div class="voice-comparison-label">Requested Meeting (Priority):</div>
             <div id="meeting-conflict-meeting-info" class="voice-comparison-val" style="font-weight: 700; color: #16a34a; margin-bottom: 0;"></div>
           </div>
 
-          <p class="modal-desc" style="margin-bottom: 8px; font-weight: 700;">How would you like to handle this existing work?</p>
-
-          <div class="voice-action-choice-grid" style="margin-top: 8px; margin-bottom: 12px;">
-            <button type="button" id="meeting-conflict-opt-move-btn" class="voice-choice-card">
-              <span class="voice-choice-icon" aria-hidden="true">📦</span>
-              <div>
-                <div class="voice-choice-title">1. Replace / Move This Work</div>
-                <p class="voice-choice-desc">Move this existing work to an available non-conflicting slot.</p>
-              </div>
-            </button>
-
-            <button type="button" id="meeting-conflict-opt-newslot-btn" class="voice-choice-card">
-              <span class="voice-choice-icon" aria-hidden="true">➕</span>
-              <div>
-                <div class="voice-choice-title">2. Add Existing Work to a New Slot</div>
-                <p class="voice-choice-desc">Create a new available planner slot for this work and confirm its timing.</p>
-              </div>
-            </button>
-
-            <button type="button" id="meeting-conflict-opt-cancel-btn" class="voice-choice-card" style="border-color: #fca5a5;">
-              <span class="voice-choice-icon" aria-hidden="true">🚫</span>
-              <div>
-                <div class="voice-choice-title" style="color: #b91c1c;">3. Cancel This Work</div>
-                <p class="voice-choice-desc">Mark this conflicting work as Cancelled (red) and schedule the meeting.</p>
-              </div>
-            </button>
-          </div>
+          <div id="meeting-conflict-error" class="field-error-text" style="display: none; margin-bottom: 12px;"></div>
 
           <div class="modal-actions">
-            <button type="button" id="meeting-conflict-back-btn" class="btn btn-secondary">&larr; Back</button>
-            <button type="button" id="meeting-conflict-abort-btn" class="btn btn-secondary">Cancel</button>
+            <button type="button" id="meeting-conflict-cancel-meeting-btn" class="btn btn-secondary">Cancel</button>
+            <button type="button" id="meeting-conflict-override-btn" class="btn btn-primary">Override</button>
           </div>
         </div>
 
-        <!-- Sub-view B: Option 1 - Select Destination Slot to Move Existing Work -->
-        <div id="meeting-conflict-move-panel" style="display: none;">
-          <p class="modal-desc" style="font-weight: 700; margin-bottom: 8px;">Which slot would you like to move this work to?</p>
-          <div class="voice-preview-comparison" style="margin: 8px 0 12px 0;">
-            <div class="voice-comparison-label">Work to Move (Preserved):</div>
-            <div id="meeting-move-work-preview" class="voice-comparison-val" style="font-weight: 700; margin-bottom: 0;"></div>
+        <!-- Sub-view B: Overflow Confirmation (only when tasks cannot fit within day working hours) -->
+        <div id="meeting-conflict-overflow-panel" style="display: none;">
+          <div class="meeting-assistant-prompt-box" style="border-left-color: #dc2626; background: #fef2f2; border-color: #fecaca; color: #7f1d1d; margin-top: 0;">
+            <p class="meeting-assistant-prompt-title" style="color: inherit;">Working Hours Capacity Notice</p>
+            <p id="meeting-overflow-warning-text" class="meeting-assistant-prompt-sub" style="color: inherit;"></p>
           </div>
 
-          <div id="meeting-move-available-list" class="voice-slot-picker-list" role="region" aria-label="Available Non-Conflicting Slots">
-            <!-- Dynamically rendered available destination slots -->
-          </div>
+          <p class="modal-desc" style="font-weight: 700; margin-bottom: 6px;">Proposed Adjusted Schedule (all existing tasks preserved):</p>
+          <div id="meeting-overflow-preview-list" class="voice-slot-picker-list" style="max-height: 220px; margin-bottom: 12px;"></div>
 
-          <div id="meeting-move-error" class="field-error-text" style="display: none; margin-bottom: 10px;"></div>
+          <div id="meeting-overflow-error" class="field-error-text" style="display: none; margin-bottom: 10px;"></div>
 
-          <div class="modal-actions" style="margin-top: 12px;">
-            <button type="button" id="meeting-conflict-move-back-btn" class="btn btn-secondary">&larr; Back</button>
-            <button type="button" id="meeting-conflict-move-cancel-btn" class="btn btn-secondary">Cancel</button>
-          </div>
-        </div>
-
-        <!-- Sub-view C: Option 2 - Add Existing Work to a New Slot -->
-        <div id="meeting-conflict-newslot-panel" style="display: none;">
-          <p class="modal-desc" style="font-weight: 700; margin-bottom: 8px;">Confirm the new planner slot timing for this existing work:</p>
-          <div class="voice-preview-comparison" style="margin: 8px 0 12px 0;">
-            <div class="voice-comparison-label">Preserved Work Details:</div>
-            <div id="meeting-newslot-work-preview" class="voice-comparison-val" style="font-weight: 700; margin-bottom: 0;"></div>
-          </div>
-
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
-            <div>
-              <label for="meeting-newslot-start-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">New Start Time:</label>
-              <input type="text" id="meeting-newslot-start-input" class="time-input" placeholder="e.g. 10:30 AM" style="width: 100%; box-sizing: border-box;" />
-            </div>
-            <div>
-              <label for="meeting-newslot-end-input" class="form-label" style="font-weight: 700; margin-bottom: 6px;">New End Time:</label>
-              <input type="text" id="meeting-newslot-end-input" class="time-input" placeholder="e.g. 11:30 AM" style="width: 100%; box-sizing: border-box;" />
-            </div>
-          </div>
-
-          <div id="meeting-newslot-error" class="field-error-text" style="display: none; margin-bottom: 12px;"></div>
-
-          <div class="modal-actions">
-            <button type="button" id="meeting-conflict-newslot-back-btn" class="btn btn-secondary">&larr; Back</button>
-            <button type="button" id="meeting-conflict-newslot-cancel-btn" class="btn btn-secondary">Cancel</button>
-            <button type="button" id="meeting-conflict-newslot-confirm-btn" class="btn btn-primary">Confirm New Slot</button>
-          </div>
-        </div>
-
-        <!-- Sub-view D: Option 3 - Confirm Cancelling Conflicting Work -->
-        <div id="meeting-conflict-cancel-panel" style="display: none;">
-          <h4 class="modal-title" style="color: #b91c1c; font-size: 1.05rem; margin-bottom: 8px;">Are you sure you want to cancel this conflicting work?</h4>
-          <p class="modal-desc" style="margin-bottom: 10px;">Only the selected conflicting work will be marked as Cancelled (displayed in red), and your meeting will be scheduled at the requested time.</p>
-
-          <div class="voice-preview-comparison" style="margin-bottom: 14px;">
-            <div class="voice-comparison-label">Work to Mark as Cancelled:</div>
-            <div id="meeting-cancel-work-preview" class="voice-comparison-val" style="color: #b91c1c; font-weight: 700; margin-bottom: 0;"></div>
-          </div>
-
-          <div class="modal-actions">
-            <button type="button" id="meeting-conflict-cancel-back-btn" class="btn btn-secondary">&larr; Back</button>
-            <button type="button" id="meeting-conflict-cancel-abort-btn" class="btn btn-secondary">Cancel</button>
-            <button type="button" id="meeting-conflict-cancel-confirm-btn" class="btn" style="background: #dc2626; color: #ffffff;">Confirm Cancel Work</button>
+          <div class="modal-actions" style="flex-wrap: wrap;">
+            <button type="button" id="meeting-overflow-cancel-btn" class="btn btn-secondary">Cancel</button>
+            <button type="button" id="meeting-overflow-fit-btn" class="btn btn-secondary" style="display: none;">Fit Within Working Hours</button>
+            <button type="button" id="meeting-overflow-extend-btn" class="btn btn-primary">Confirm &amp; Extend Hours</button>
           </div>
         </div>
       </div>
@@ -6447,7 +6563,7 @@
     <div class="modal-box" style="max-width: 540px;">
       <div class="shortcuts-dialog-header">
         <div class="shortcuts-dialog-title-wrap">
-          <span style="font-size: 1.3rem;" aria-hidden="true">🔔</span>
+          <span style="font-size: 1.3rem;" aria-hidden="true">⏰</span>
           <h3 class="modal-title" style="margin: 0;">Voice Reminder Assistant</h3>
         </div>
         <div style="display: flex; align-items: center; gap: 6px;">
