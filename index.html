@@ -1055,6 +1055,59 @@
       box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
     }
 
+    /* Slot Task Reminder Bell Toggle (Notification Only vs Notification + Alarm) */
+    .slot-task-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-slot-reminder-bell {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 9999px;
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      color: #475569;
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+
+    .btn-slot-reminder-bell:hover {
+      background: #eef2ff;
+      border-color: #818cf8;
+      color: #4338ca;
+      transform: translateY(-1px);
+    }
+
+    .btn-slot-reminder-bell:focus-visible {
+      outline: 2px solid #2563eb;
+      outline-offset: 2px;
+    }
+
+    .btn-slot-reminder-bell.alarm-on {
+      background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+      border-color: #f59e0b;
+      color: #92400e;
+      box-shadow: 0 3px 10px rgba(245, 158, 11, 0.28);
+    }
+
+    .btn-slot-reminder-bell.alarm-on:hover {
+      background: linear-gradient(135deg, #fde68a 0%, #fcd34d 100%);
+      border-color: #d97706;
+      color: #78350f;
+    }
+
     /* Voice-to-Text Input Container & Mic Button */
     .task-input-with-voice {
       position: relative;
@@ -4539,6 +4592,31 @@
       border-color: #475569;
     }
 
+    [data-theme="dark"] .btn-slot-reminder-bell {
+      background: #1e293b;
+      border-color: #475569;
+      color: #cbd5e1;
+    }
+
+    [data-theme="dark"] .btn-slot-reminder-bell:hover {
+      background: #312e81;
+      border-color: #818cf8;
+      color: #e0e7ff;
+    }
+
+    [data-theme="dark"] .btn-slot-reminder-bell.alarm-on {
+      background: linear-gradient(135deg, #78350f 0%, #92400e 100%);
+      border-color: #fbbf24;
+      color: #fef3c7;
+      box-shadow: 0 3px 12px rgba(251, 191, 36, 0.25);
+    }
+
+    [data-theme="dark"] .btn-slot-reminder-bell.alarm-on:hover {
+      background: linear-gradient(135deg, #92400e 0%, #b45309 100%);
+      border-color: #fcd34d;
+      color: #ffffff;
+    }
+
     [data-theme="dark"] .voice-lang-btn,
     [data-theme="dark"] .voice-choice-card {
       background: #1e293b;
@@ -5027,7 +5105,7 @@
     <!-- ACTIVE VOICE REMINDER CARD (Tasks, Meetings & Personal Reminders) -->
     <div id="voice-active-reminder-card" class="voice-reminder-active-card" role="alert" aria-live="assertive" style="display: none;">
       <div class="voice-reminder-card-header">
-        <span id="voice-active-reminder-type" class="voice-reminder-type-pill">🔔 Voice Reminder</span>
+        <span id="voice-active-reminder-type" class="voice-reminder-type-pill">⏰ Active Reminder</span>
         <span id="voice-active-reminder-time" style="font-weight: 800; font-size: 0.9rem;"></span>
       </div>
       <div>
@@ -5342,7 +5420,19 @@
         style="display: none; margin-bottom: 16px; font-size: 0.88rem; font-weight: 600;"></div>
 
       <div class="form-group" style="margin-bottom: 20px;">
-        <label for="slot-task-input" class="form-label">Work for this slot</label>
+        <div class="slot-task-label-row">
+          <label for="slot-task-input" class="form-label" style="margin-bottom: 0;">Work for this slot</label>
+          <button type="button" id="slot-reminder-bell-btn" class="btn-slot-reminder-bell" aria-pressed="false"
+            aria-label="Toggle audible alarm for this task"
+            title="Notification is enabled by default. Click the bell to enable Notification + Audible Alarm for this task.">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+            <span id="slot-reminder-bell-label">Notification Only</span>
+          </button>
+        </div>
         <div class="task-input-with-voice">
           <textarea id="slot-task-input" class="textarea-box"
             placeholder="Type what you plan to do in this slot…"></textarea>
@@ -6473,7 +6563,7 @@
     <div class="modal-box" style="max-width: 540px;">
       <div class="shortcuts-dialog-header">
         <div class="shortcuts-dialog-title-wrap">
-          <span style="font-size: 1.3rem;" aria-hidden="true">🔔</span>
+          <span style="font-size: 1.3rem;" aria-hidden="true">⏰</span>
           <h3 class="modal-title" style="margin: 0;">Voice Reminder Assistant</h3>
         </div>
         <div style="display: flex; align-items: center; gap: 6px;">

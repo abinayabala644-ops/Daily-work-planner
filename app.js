@@ -175,6 +175,8 @@
   const slotStartHint = document.getElementById('slot-start-hint');
   const slotEndSelect = document.getElementById('slot-end-select');
   const slotRulesMessage = document.getElementById('slot-rules-message');
+  const slotReminderBellBtn = document.getElementById('slot-reminder-bell-btn');
+  const slotReminderBellLabel = document.getElementById('slot-reminder-bell-label');
   const slotTaskInput = document.getElementById('slot-task-input');
   const slotNextBtn = document.getElementById('slot-next-btn');
   const slotEndLastHint = document.getElementById('slot-end-last-hint');
@@ -473,6 +475,7 @@
       if (typeof s?.reminderMessage === "string" && s.reminderMessage) cleaned.reminderMessage = s.reminderMessage;
       if (s?.reminderLang === "ta" || s?.reminderLang === "en") cleaned.reminderLang = s.reminderLang;
       if (s?.startedAt) cleaned.startedAt = s.startedAt;
+      if (s?.alarmEnabled === true) cleaned.alarmEnabled = true;
       return cleaned;
     });
   }
@@ -546,6 +549,7 @@
         if (inc.reminderMessage && !cur.reminderMessage) cur.reminderMessage = inc.reminderMessage;
         if (inc.reminderLang && !cur.reminderLang) cur.reminderLang = inc.reminderLang;
         if (inc.startedAt && !cur.startedAt) cur.startedAt = inc.startedAt;
+        if (inc.alarmEnabled === true && cur.alarmEnabled !== true) cur.alarmEnabled = true;
       } else {
         result.push({ ...inc });
       }
@@ -683,6 +687,7 @@
           if (s.reminderMessage) item.reminderMessage = s.reminderMessage;
           if (s.reminderLang) item.reminderLang = s.reminderLang;
           if (s.startedAt) item.startedAt = s.startedAt;
+          if (s.alarmEnabled === true) item.alarmEnabled = true;
           return item;
         });
 
@@ -2781,6 +2786,7 @@
               taskText: "",
               status: "NONE",
               markedAt: null,
+              alarmEnabled: false,
             },
           ];
         }
@@ -3369,9 +3375,12 @@
     // Populate Finished By dropdown options
     populateFinishedByDropdown(slot, effectiveStart, dayData.endMinutes);
 
-    // 3. Work for this slot
+    // 3. Work for this slot & per-task reminder bell status
     slotTaskInput.value = slot.taskText || slot.text || "";
     adjustSlotTaskInputHeight();
+    if (typeof updateSlotReminderBellUI === 'function') {
+      updateSlotReminderBellUI(slot);
+    }
 
     // Update validation and buttons state
     updateSlotValidationUI();
@@ -3616,6 +3625,45 @@
     }
   });
 
+  function updateSlotReminderBellUI(slot) {
+    if (!slotReminderBellBtn) return;
+    const isAlarmOn = Boolean(slot && slot.alarmEnabled === true);
+    slotReminderBellBtn.classList.toggle('alarm-on', isAlarmOn);
+    slotReminderBellBtn.setAttribute('aria-pressed', String(isAlarmOn));
+    slotReminderBellBtn.setAttribute(
+      'title',
+      isAlarmOn
+        ? 'Audible Alarm + Browser Notification enabled for this task. Click to switch to Notification Only.'
+        : 'Notification Only enabled by default. Click to enable Audible Alarm + Notification for this task.'
+    );
+    if (slotReminderBellLabel) {
+      slotReminderBellLabel.textContent = isAlarmOn ? 'Alarm + Notification ON' : 'Notification Only';
+    }
+  }
+
+  if (slotReminderBellBtn) {
+    slotReminderBellBtn.addEventListener('click', async () => {
+      const dayData = getCurrentDayData();
+      if (!dayData || !Array.isArray(dayData.slots) || !dayData.slots[currentSlotIndex]) return;
+
+      const slot = dayData.slots[currentSlotIndex];
+      const nextAlarmState = !Boolean(slot.alarmEnabled);
+      slot.alarmEnabled = nextAlarmState;
+
+      updateSlotReminderBellUI(slot);
+      unlockTaskAlarmAudio();
+
+      if (nextAlarmState && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        try {
+          await Notification.requestPermission();
+          updateReminderSettingsUI();
+        } catch (e) {}
+      }
+
+      saveStorage(selectedDateKey);
+    });
+  }
+
   function cleanupTrailingEmptySlots(dayData) {
     if (!dayData || !Array.isArray(dayData.slots)) return;
     // A new empty slot exists only while the user is on its page. If the user leaves it (Back or leaving the page)
@@ -3640,6 +3688,7 @@
               taskText: "",
               status: "NONE",
               markedAt: null,
+              alarmEnabled: false,
             },
           ];
         }
@@ -3697,6 +3746,7 @@
         text: "",
         status: "NONE",
         markedAt: null,
+        alarmEnabled: false,
       };
       dayData.slots.push(newSlot);
       currentSlotIndex = nextIndex;
@@ -4483,6 +4533,7 @@
         if (s.reminderMessage) item.reminderMessage = s.reminderMessage;
         if (s.reminderLang) item.reminderLang = s.reminderLang;
         if (s.startedAt) item.startedAt = s.startedAt;
+        if (s.alarmEnabled === true) item.alarmEnabled = true;
         return item;
       });
 
@@ -8815,7 +8866,92 @@
     }
   }
 
+  // --- Per-Task Web Audio Alarm Engine & Browser Notification Helper ---
+  let taskAlarmAudioCtx = null;
+  let activeTaskAlarmTimer = null;
+
+  function unlockTaskAlarmAudio() {
+    if (typeof window === 'undefined') return null;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!taskAlarmAudioCtx) {
+        taskAlarmAudioCtx = new AudioCtx();
+      }
+      if (taskAlarmAudioCtx.state === 'suspended') {
+        taskAlarmAudioCtx.resume().catch(() => {});
+      }
+      return taskAlarmAudioCtx;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // Passively unlock Web Audio on first user interaction so scheduled alarms work smoothly
+  if (typeof window !== 'undefined') {
+    const unlockOnce = () => { unlockTaskAlarmAudio(); };
+    window.addEventListener('pointerdown', unlockOnce, { once: true, passive: true });
+    window.addEventListener('keydown', unlockOnce, { once: true, passive: true });
+  }
+
+  function playTaskAlarmChimeOnce() {
+    const ctx = unlockTaskAlarmAudio();
+    if (!ctx) return false;
+    try {
+      const notes = [880, 1174.66, 880, 1174.66];
+      const nowT = ctx.currentTime;
+      notes.forEach((freq, i) => {
+        const startT = nowT + i * 0.22;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, startT);
+
+        gain.gain.setValueAtTime(0.0001, startT);
+        gain.gain.exponentialRampToValueAtTime(0.28, startT + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startT + 0.2);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(startT);
+        osc.stop(startT + 0.21);
+      });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function stopTaskAlarmLoop() {
+    if (activeTaskAlarmTimer) {
+      clearInterval(activeTaskAlarmTimer);
+      activeTaskAlarmTimer = null;
+    }
+  }
+
+  function startTaskAlarmLoop(triggerKey) {
+    stopTaskAlarmLoop();
+    playTaskAlarmChimeOnce();
+    activeTaskAlarmTimer = setInterval(() => {
+      if (!activeReminderContext || activeReminderContext.triggerKey !== triggerKey) {
+        stopTaskAlarmLoop();
+        return;
+      }
+      const nowMs = Date.now();
+      if (
+        (reminderRuntime.snoozedUntil[triggerKey] && nowMs < reminderRuntime.snoozedUntil[triggerKey]) ||
+        reminderRuntime.startedKeys[triggerKey] ||
+        reminderRuntime.dismissedKeys[triggerKey]
+      ) {
+        stopTaskAlarmLoop();
+        return;
+      }
+      playTaskAlarmChimeOnce();
+    }, 10000);
+  }
+
   function stopActiveReminderVoice() {
+    stopTaskAlarmLoop();
     if (activeVoiceRepeatTimer) {
       clearInterval(activeVoiceRepeatTimer);
       activeVoiceRepeatTimer = null;
@@ -8833,9 +8969,8 @@
     }
   }
 
-  // Trigger desktop / OS notification through active Service Worker when Push is enabled & permitted
-  async function showLocalPushNotificationViaSw(title, body, dataPayload = {}) {
-    if (!reminderSettings.pushEnabled) return;
+  // Display browser / Service Worker Notification for scheduled tasks regardless of tab focus
+  async function showTaskBrowserNotification(title, body, dataPayload = {}) {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     try {
       const reg = swRegistration || (navigator.serviceWorker ? await navigator.serviceWorker.getRegistration('./sw.js') : null);
@@ -8843,8 +8978,9 @@
         await reg.showNotification(title, {
           body,
           tag: dataPayload.tag || 'daily-planner-reminder',
-          renotify: true,
-          requireInteraction: true,
+          renotify: Boolean(dataPayload.silent === false),
+          silent: Boolean(dataPayload.silent),
+          requireInteraction: Boolean(!dataPayload.silent),
           data: {
             url: window.location.pathname || './index.html',
             ...dataPayload,
@@ -8852,20 +8988,35 @@
         });
         return;
       }
-      new Notification(title, { body, tag: dataPayload.tag || 'daily-planner-reminder' });
+      new Notification(title, {
+        body,
+        tag: dataPayload.tag || 'daily-planner-reminder',
+        silent: Boolean(dataPayload.silent),
+      });
     } catch (e) {
-      console.warn('Local push notification failed:', e);
+      console.warn('Browser notification display failed:', e);
     }
+  }
+
+  // Trigger desktop / OS notification through active Service Worker when Push is enabled & permitted
+  async function showLocalPushNotificationViaSw(title, body, dataPayload = {}) {
+    if (!reminderSettings.pushEnabled) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    await showTaskBrowserNotification(title, body, dataPayload);
   }
 
   function showActiveReminderCard(ctx) {
     activeReminderContext = ctx;
     if (!voiceActiveReminderCard) return;
 
+    const isTaskAlarm = ctx.kind === 'task' && ctx.alarmEnabled === true;
+    const isTaskNotifyOnly = ctx.kind === 'task' && ctx.alarmEnabled !== true;
+
     if (voiceActiveReminderType) {
       if (ctx.kind === 'meeting') voiceActiveReminderType.textContent = '📅 Meeting Reminder';
-      else if (ctx.kind === 'personal') voiceActiveReminderType.textContent = '🔔 Personal Voice Reminder';
-      else voiceActiveReminderType.textContent = '⏰ Scheduled Task Reminder';
+      else if (ctx.kind === 'personal') voiceActiveReminderType.textContent = '⏰ Personal Voice Reminder';
+      else if (isTaskAlarm) voiceActiveReminderType.textContent = '🔔 Task Alarm + Notification';
+      else voiceActiveReminderType.textContent = '📌 Task Notification';
     }
     if (voiceActiveReminderTime) {
       voiceActiveReminderTime.textContent = ctx.timeDisplay || '';
@@ -8886,20 +9037,51 @@
       }
     }
     if (voiceActiveReminderMessage) {
-      voiceActiveReminderMessage.textContent = ctx.spokenText || '';
+      voiceActiveReminderMessage.textContent = isTaskNotifyOnly
+        ? `Scheduled work (${ctx.timeDisplay || ''}) — Notification only`
+        : (ctx.spokenText || '');
     }
 
     if (vrStartWorkBtn) {
       vrStartWorkBtn.textContent = ctx.kind === 'meeting' ? '▶ Join / Start Meeting' : '▶ Start Work';
     }
     if (vrStopVoiceBtn) {
-      vrStopVoiceBtn.style.display = reminderSettings.voiceEnabled ? 'inline-flex' : 'none';
+      if (isTaskNotifyOnly) {
+        vrStopVoiceBtn.style.display = 'none';
+      } else if (isTaskAlarm) {
+        vrStopVoiceBtn.style.display = 'inline-flex';
+        vrStopVoiceBtn.textContent = '🔕 Stop Alarm';
+      } else {
+        vrStopVoiceBtn.style.display = reminderSettings.voiceEnabled ? 'inline-flex' : 'none';
+        vrStopVoiceBtn.textContent = '🔇 Stop Voice';
+      }
     }
 
     voiceActiveReminderCard.style.display = 'flex';
-
-    // Speak immediately and repeat every 5 minutes until Start Work / Stop Voice / Snooze / Complete / Dismiss
     stopActiveReminderVoice();
+
+    if (isTaskNotifyOnly) {
+      // Bell NOT clicked: Notification Only — NO alarm sound, NO voice alert
+      showTaskBrowserNotification(
+        `Task Reminder: ${ctx.title}`,
+        `${ctx.timeDisplay ? ctx.timeDisplay + ' · ' : ''}${ctx.title}`,
+        { tag: ctx.triggerKey, type: 'task', dateKey: ctx.dateKey, silent: true }
+      );
+      return;
+    }
+
+    if (isTaskAlarm) {
+      // Bell clicked: Notification + Audible Alarm sound
+      showTaskBrowserNotification(
+        `🔔 Task Alarm: ${ctx.title}`,
+        `${ctx.timeDisplay ? ctx.timeDisplay + ' · ' : ''}${ctx.title}`,
+        { tag: ctx.triggerKey, type: 'task-alarm', dateKey: ctx.dateKey, silent: false }
+      );
+      startTaskAlarmLoop(ctx.triggerKey);
+      return;
+    }
+
+    // Meeting & Personal Voice Reminders (unchanged)
     if (reminderSettings.voiceEnabled) {
       speakVoiceReminderText(ctx.spokenText, ctx.lang || reminderSettings.defaultLang);
       activeVoiceRepeatTimer = setInterval(() => {
@@ -9964,6 +10146,7 @@
             timeDisplay: `${formatMinutesTo12Hour(sStart)} – ${formatMinutesTo12Hour(sEnd)}`,
             lang,
             spokenText,
+            alarmEnabled: Boolean(slot.alarmEnabled),
           });
           return;
         }
