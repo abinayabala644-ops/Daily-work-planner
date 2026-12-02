@@ -4920,6 +4920,7 @@
   const meetingReminderMsgInput = document.getElementById('meeting-reminder-msg-input');
   const meetingReminderMsgMicBtn = document.getElementById('meeting-reminder-msg-mic-btn');
   const meetingStartTimeInput = document.getElementById('meeting-start-time-input');
+  const meetingEndTimeInput = document.getElementById('meeting-end-time-input');
   const meetingStartMicBtn = document.getElementById('meeting-start-mic-btn');
   const meetingStartNowBtn = document.getElementById('meeting-start-now-btn');
   const meetingCalculatedBox = document.getElementById('meeting-calculated-box');
@@ -4929,42 +4930,24 @@
   const meetingStep2CancelBtn = document.getElementById('meeting-step2-cancel-btn');
   const meetingStep2NextBtn = document.getElementById('meeting-step2-next-btn');
 
-  // Plan a Meeting Conflict Resolution Elements
+  // Plan a Meeting Conflict Resolution Elements (Override / Cancel + Overflow Confirmation)
   const meetingStepConflict = document.getElementById('meeting-step-conflict');
   const meetingConflictChoosePanel = document.getElementById('meeting-conflict-choose-panel');
   const meetingConflictHeaderTitle = document.getElementById('meeting-conflict-header-title');
   const meetingConflictHeaderSub = document.getElementById('meeting-conflict-header-sub');
-  const meetingConflictSlotLabel = document.getElementById('meeting-conflict-slot-label');
-  const meetingConflictTaskTitle = document.getElementById('meeting-conflict-task-title');
-  const meetingConflictTaskTime = document.getElementById('meeting-conflict-task-time');
+  const meetingConflictList = document.getElementById('meeting-conflict-list');
   const meetingConflictMeetingInfo = document.getElementById('meeting-conflict-meeting-info');
-  const meetingConflictOptMoveBtn = document.getElementById('meeting-conflict-opt-move-btn');
-  const meetingConflictOptNewslotBtn = document.getElementById('meeting-conflict-opt-newslot-btn');
-  const meetingConflictOptCancelBtn = document.getElementById('meeting-conflict-opt-cancel-btn');
-  const meetingConflictBackBtn = document.getElementById('meeting-conflict-back-btn');
-  const meetingConflictAbortBtn = document.getElementById('meeting-conflict-abort-btn');
+  const meetingConflictError = document.getElementById('meeting-conflict-error');
+  const meetingConflictOverrideBtn = document.getElementById('meeting-conflict-override-btn');
+  const meetingConflictCancelMeetingBtn = document.getElementById('meeting-conflict-cancel-meeting-btn');
 
-  const meetingConflictMovePanel = document.getElementById('meeting-conflict-move-panel');
-  const meetingMoveWorkPreview = document.getElementById('meeting-move-work-preview');
-  const meetingMoveAvailableList = document.getElementById('meeting-move-available-list');
-  const meetingMoveError = document.getElementById('meeting-move-error');
-  const meetingConflictMoveBackBtn = document.getElementById('meeting-conflict-move-back-btn');
-  const meetingConflictMoveCancelBtn = document.getElementById('meeting-conflict-move-cancel-btn');
-
-  const meetingConflictNewslotPanel = document.getElementById('meeting-conflict-newslot-panel');
-  const meetingNewslotWorkPreview = document.getElementById('meeting-newslot-work-preview');
-  const meetingNewslotStartInput = document.getElementById('meeting-newslot-start-input');
-  const meetingNewslotEndInput = document.getElementById('meeting-newslot-end-input');
-  const meetingNewslotError = document.getElementById('meeting-newslot-error');
-  const meetingConflictNewslotBackBtn = document.getElementById('meeting-conflict-newslot-back-btn');
-  const meetingConflictNewslotCancelBtn = document.getElementById('meeting-conflict-newslot-cancel-btn');
-  const meetingConflictNewslotConfirmBtn = document.getElementById('meeting-conflict-newslot-confirm-btn');
-
-  const meetingConflictCancelPanel = document.getElementById('meeting-conflict-cancel-panel');
-  const meetingCancelWorkPreview = document.getElementById('meeting-cancel-work-preview');
-  const meetingConflictCancelBackBtn = document.getElementById('meeting-conflict-cancel-back-btn');
-  const meetingConflictCancelAbortBtn = document.getElementById('meeting-conflict-cancel-abort-btn');
-  const meetingConflictCancelConfirmBtn = document.getElementById('meeting-conflict-cancel-confirm-btn');
+  const meetingConflictOverflowPanel = document.getElementById('meeting-conflict-overflow-panel');
+  const meetingOverflowWarningText = document.getElementById('meeting-overflow-warning-text');
+  const meetingOverflowPreviewList = document.getElementById('meeting-overflow-preview-list');
+  const meetingOverflowError = document.getElementById('meeting-overflow-error');
+  const meetingOverflowExtendBtn = document.getElementById('meeting-overflow-extend-btn');
+  const meetingOverflowFitBtn = document.getElementById('meeting-overflow-fit-btn');
+  const meetingOverflowCancelBtn = document.getElementById('meeting-overflow-cancel-btn');
 
   const meetingStep3 = document.getElementById('meeting-step-3');
   const meetingConfirmPromptDesc = document.getElementById('meeting-confirm-prompt-desc');
@@ -7142,12 +7125,10 @@
 
   function setConflictSubPanel(panelName) {
     if (meetingConflictChoosePanel) meetingConflictChoosePanel.style.display = panelName === 'choose' ? 'block' : 'none';
-    if (meetingConflictMovePanel) meetingConflictMovePanel.style.display = panelName === 'move' ? 'block' : 'none';
-    if (meetingConflictNewslotPanel) meetingConflictNewslotPanel.style.display = panelName === 'newslot' ? 'block' : 'none';
-    if (meetingConflictCancelPanel) meetingConflictCancelPanel.style.display = panelName === 'cancel' ? 'block' : 'none';
+    if (meetingConflictOverflowPanel) meetingConflictOverflowPanel.style.display = panelName === 'overflow' ? 'block' : 'none';
   }
 
-  function updateMeetingStep2Calculation() {
+  function updateMeetingStep2Calculation(sourceField = 'start') {
     setMeetingError(meetingStep2Error, '');
     if (meetingStep2ConflictNotice) {
       meetingStep2ConflictNotice.style.display = 'none';
@@ -7155,8 +7136,12 @@
     }
 
     const rawStart = meetingStartTimeInput ? meetingStartTimeInput.value.trim() : '';
+    const rawEnd = meetingEndTimeInput ? meetingEndTimeInput.value.trim() : '';
     if (!rawStart) {
       if (meetingCalculatedBox) meetingCalculatedBox.style.display = 'none';
+      if (sourceField === 'start' && meetingEndTimeInput && !rawEnd) {
+        meetingEndTimeInput.value = '';
+      }
       meetingDraft.startMinutes = null;
       meetingDraft.endMinutes = null;
       return false;
@@ -7171,8 +7156,51 @@
     }
 
     const startMins = parsedStart.minutes;
-    const durMins = meetingDraft.durationMinutes;
-    const endMins = startMins + durMins;
+    let endMins = null;
+    let durMins = meetingDraft.durationMinutes;
+
+    if (sourceField === 'end') {
+      const parsedEnd = parseMeetingStartTime(rawEnd);
+      if (!parsedEnd) {
+        if (meetingCalculatedBox) meetingCalculatedBox.style.display = 'none';
+        meetingDraft.startMinutes = startMins;
+        meetingDraft.endMinutes = null;
+        return false;
+      }
+      endMins = parsedEnd.minutes;
+      if (endMins <= startMins || (endMins - startMins) < 5) {
+        if (meetingCalculatedBox) meetingCalculatedBox.style.display = 'none';
+        meetingDraft.startMinutes = startMins;
+        meetingDraft.endMinutes = null;
+        setMeetingError(
+          meetingStep2Error,
+          meetingAssistantLang === 'ta'
+            ? 'முடியும் நேரம் தொடங்கும் நேரத்தை விட குறைந்தது 5 நிமிடங்கள் அதிகமாக இருக்க வேண்டும்.'
+            : 'Ending time must be at least 5 minutes after starting time.'
+        );
+        return false;
+      }
+      durMins = endMins - startMins;
+      meetingDraft.durationMinutes = durMins;
+    } else {
+      if (typeof durMins !== 'number' || durMins < 5) {
+        const parsedEnd = rawEnd ? parseMeetingStartTime(rawEnd) : null;
+        if (parsedEnd && parsedEnd.minutes > startMins) {
+          endMins = parsedEnd.minutes;
+          durMins = endMins - startMins;
+          meetingDraft.durationMinutes = durMins;
+        } else {
+          durMins = 30;
+          meetingDraft.durationMinutes = 30;
+          endMins = startMins + durMins;
+        }
+      } else {
+        endMins = startMins + durMins;
+      }
+      if (meetingEndTimeInput && endMins <= 1440) {
+        meetingEndTimeInput.value = formatMinutesTo12Hour(endMins);
+      }
+    }
 
     if (endMins > 1440) {
       if (meetingCalculatedBox) meetingCalculatedBox.style.display = 'none';
@@ -7197,7 +7225,7 @@
       meetingCalculatedBox.style.display = 'block';
     }
 
-    // Priority rule: do NOT reject the meeting on overlap; inform the user that conflict resolution will follow
+    // Inform user live in Step 2 if overlap exists with existing work on the selected date
     const conflicts = getMeetingConflicts(meetingDraft.dateKey, startMins, endMins);
     if (conflicts.length > 0 && meetingStep2ConflictNotice) {
       const c = conflicts[0];
@@ -7212,9 +7240,7 @@
       const p2 = document.createElement('p');
       p2.className = 'meeting-assistant-prompt-sub';
       p2.style.color = 'inherit';
-      p2.textContent = meetingAssistantLang === 'ta'
-        ? 'உங்கள் மீட்டிங் நேரத்திற்கு முன்னுரிமை உண்டு. அடுத்த படியில் பழைய வேலையை என்ன செய்ய வேண்டும் எனத் தேர்வு செய்யலாம்.'
-        : 'Your meeting time has priority. Click Review to choose how to handle the existing work.';
+      p2.textContent = 'Clicking Book Meeting will let you choose Override or Cancel.';
       meetingStep2ConflictNotice.appendChild(p1);
       meetingStep2ConflictNotice.appendChild(p2);
       meetingStep2ConflictNotice.style.display = 'block';
@@ -7248,6 +7274,7 @@
       conflicts: [],
       conflictIndex: 0,
       resolutions: [],
+      overridePlan: null,
     };
     setMeetingAssistantLanguage(meetingDraft.reminderLang);
 
@@ -7260,14 +7287,15 @@
     if (meetingDetailsInput) meetingDetailsInput.value = '';
     if (meetingReminderMsgInput) meetingReminderMsgInput.value = '';
     if (meetingStartTimeInput) meetingStartTimeInput.value = '';
+    if (meetingEndTimeInput) meetingEndTimeInput.value = '';
     if (meetingCalculatedBox) meetingCalculatedBox.style.display = 'none';
     if (meetingStep2ConflictNotice) meetingStep2ConflictNotice.style.display = 'none';
 
     meetingDurationChips.forEach((chip) => chip.classList.remove('active'));
     setMeetingError(meetingStep1Error, '');
     setMeetingError(meetingStep2Error, '');
-    setMeetingError(meetingMoveError, '');
-    setMeetingError(meetingNewslotError, '');
+    setMeetingError(meetingConflictError, '');
+    setMeetingError(meetingOverflowError, '');
     setMeetingError(meetingStep3Error, '');
 
     updateMeetingLocalizedPrompts();
@@ -7376,257 +7404,402 @@
     }
   }
 
+  function buildFreeIntervals(rangeStart, rangeEnd, occupiedList) {
+    if (rangeEnd <= rangeStart) return [];
+    const clipped = (occupiedList || [])
+      .map((o) => ({ start: Math.max(rangeStart, o.start), end: Math.min(rangeEnd, o.end) }))
+      .filter((o) => o.end > o.start)
+      .sort((a, b) => a.start - b.start);
+
+    const merged = [];
+    clipped.forEach((o) => {
+      if (merged.length === 0 || o.start > merged[merged.length - 1].end) {
+        merged.push({ start: o.start, end: o.end });
+      } else {
+        merged[merged.length - 1].end = Math.max(merged[merged.length - 1].end, o.end);
+      }
+    });
+
+    const gaps = [];
+    let cursor = rangeStart;
+    merged.forEach((b) => {
+      if (b.start > cursor) gaps.push({ start: cursor, end: b.start });
+      cursor = Math.max(cursor, b.end);
+    });
+    if (cursor < rangeEnd) gaps.push({ start: cursor, end: rangeEnd });
+    return gaps;
+  }
+
+  /**
+   * Computes non-overlapping schedule rearrangement when a new meeting [mStart, mEnd) overrides existing work.
+   * Respects day boundaries [workDayStart, workDayEnd], preserves COMPLETED/CANCELLED history & task order,
+   * and returns either a clean fit or explicit overflow plans requiring user confirmation (never silent drops).
+   */
+  function computeOverrideRearrangement(dayData, mStart, mEnd) {
+    const rawSlots = dayData && Array.isArray(dayData.slots) ? dayData.slots : [];
+    const cancelledSlots = [];
+    const activeItems = [];
+
+    rawSlots.forEach((s, idx) => {
+      if (!s || isSlotEmpty(s)) return;
+      if (s.status === 'CANCELLED') {
+        cancelledSlots.push({ ...s });
+        return;
+      }
+      const sStart = getEffectiveSlotStart(dayData, idx);
+      const sEnd = typeof s.end === 'number' && !isNaN(s.end) && s.end > sStart
+        ? s.end
+        : Math.min(1440, sStart + 30);
+      activeItems.push({
+        origIndex: idx,
+        slot: { ...s },
+        sStart,
+        sEnd,
+        origDur: Math.max(5, sEnd - sStart),
+        overlapsMeeting: mStart < sEnd && mEnd > sStart,
+      });
+    });
+
+    activeItems.sort((a, b) => (a.sStart !== b.sStart ? a.sStart - b.sStart : a.origIndex - b.origIndex));
+
+    const rawDayStart = dayData && typeof dayData.startMinutes === 'number' ? dayData.startMinutes : MIN_WORK_TIME;
+    const rawDayEnd = dayData && typeof dayData.endMinutes === 'number' ? dayData.endMinutes : MAX_WORK_TIME;
+    const minActiveStart = activeItems.length > 0 ? Math.min(...activeItems.map((a) => a.sStart)) : rawDayStart;
+    const workDayStart = Math.min(rawDayStart, minActiveStart);
+    const workDayEnd = rawDayEnd;
+
+    // Keep COMPLETED slots fixed unless they directly collide with the priority meeting itself
+    const fixedCompleted = activeItems.filter((a) => a.slot.status === 'COMPLETED' && !a.overlapsMeeting);
+    const movableAll = activeItems.filter((a) => !(a.slot.status === 'COMPLETED' && !a.overlapsMeeting));
+
+    // Helper: greedily pack an ordered list of tasks across free intervals [start, end] keeping full durations
+    function packOrderedIntoGaps(tasks, baseGaps) {
+      const pool = baseGaps.map((g) => ({ start: g.start, end: g.end }));
+      const placed = [];
+      for (const item of tasks) {
+        let fitted = false;
+        for (let gi = 0; gi < pool.length; gi++) {
+          const g = pool[gi];
+          if (g.end - g.start >= item.origDur) {
+            const pStart = g.start;
+            const pEnd = g.start + item.origDur;
+            placed.push({
+              ...item.slot,
+              start: pStart,
+              end: pEnd,
+              origStart: item.sStart,
+              origEnd: item.sEnd,
+            });
+            g.start = pEnd;
+            fitted = true;
+            break;
+          }
+        }
+        if (!fitted) return null;
+      }
+      return placed;
+    }
+
+    // Strategy A: Keep pre-meeting non-conflicting movable items anchored in place; pack conflicting & subsequent items into [mEnd, workDayEnd]
+    const preAnchorItems = movableAll.filter((a) => !a.overlapsMeeting && a.sEnd <= mStart);
+    const postOrConflictingItems = movableAll.filter((a) => a.overlapsMeeting || a.sEnd > mStart);
+
+    const occupiedAfterMeetFixed = [
+      { start: mStart, end: mEnd },
+      ...fixedCompleted.map((c) => ({ start: c.sStart, end: c.sEnd })),
+    ];
+    const gapsAfterMeetWithinDay = buildFreeIntervals(mEnd, workDayEnd, occupiedAfterMeetFixed);
+    const packedA = packOrderedIntoGaps(postOrConflictingItems, gapsAfterMeetWithinDay);
+
+    if (packedA) {
+      const resultSlots = [
+        ...cancelledSlots,
+        ...fixedCompleted.map((c) => ({ ...c.slot, start: c.sStart, end: c.sEnd, origStart: c.sStart, origEnd: c.sEnd })),
+        ...preAnchorItems.map((p) => ({ ...p.slot, start: p.sStart, end: p.sEnd, origStart: p.sStart, origEnd: p.sEnd })),
+        ...packedA,
+      ];
+      return {
+        fitsWithinWorkingHours: true,
+        workDayStart,
+        workDayEnd,
+        slots: resultSlots,
+      };
+    }
+
+    // Strategy B: Use ALL available free slots across [workDayStart, workDayEnd] around meeting + fixed COMPLETED slots
+    const fixedOccupiedFullDay = [
+      { start: mStart, end: mEnd },
+      ...fixedCompleted.map((c) => ({ start: c.sStart, end: c.sEnd })),
+    ];
+    const fullDayFreeGaps = buildFreeIntervals(workDayStart, workDayEnd, fixedOccupiedFullDay);
+    const packedB = packOrderedIntoGaps(movableAll, fullDayFreeGaps);
+
+    if (packedB) {
+      const resultSlots = [
+        ...cancelledSlots,
+        ...fixedCompleted.map((c) => ({ ...c.slot, start: c.sStart, end: c.sEnd, origStart: c.sStart, origEnd: c.sEnd })),
+        ...packedB,
+      ];
+      return {
+        fitsWithinWorkingHours: true,
+        workDayStart,
+        workDayEnd,
+        slots: resultSlots,
+      };
+    }
+
+    // Overflow detected: cannot fit all displaced tasks at full durations inside [workDayStart, workDayEnd].
+    // Compute non-destructive confirmation options: (1) Extend working hours up to midnight, (2) Fit proportionally within [workDayStart, workDayEnd].
+    const extendGapsA = buildFreeIntervals(mEnd, 1440, occupiedAfterMeetFixed);
+    const packedExtA = packOrderedIntoGaps(postOrConflictingItems, extendGapsA);
+    let extendPlan = null;
+    if (packedExtA) {
+      const allExtSlots = [
+        ...cancelledSlots,
+        ...fixedCompleted.map((c) => ({ ...c.slot, start: c.sStart, end: c.sEnd, origStart: c.sStart, origEnd: c.sEnd })),
+        ...preAnchorItems.map((p) => ({ ...p.slot, start: p.sStart, end: p.sEnd, origStart: p.sStart, origEnd: p.sEnd })),
+        ...packedExtA,
+      ];
+      const maxExtEnd = Math.max(workDayEnd, mEnd, ...allExtSlots.map((s) => (typeof s.end === 'number' ? s.end : 0)));
+      extendPlan = { slots: allExtSlots, newDayStart: workDayStart, newDayEnd: maxExtEnd };
+    } else {
+      const extendGapsB = buildFreeIntervals(workDayStart, 1440, fixedOccupiedFullDay);
+      const packedExtB = packOrderedIntoGaps(movableAll, extendGapsB);
+      if (packedExtB) {
+        const allExtSlots = [
+          ...cancelledSlots,
+          ...fixedCompleted.map((c) => ({ ...c.slot, start: c.sStart, end: c.sEnd, origStart: c.sStart, origEnd: c.sEnd })),
+          ...packedExtB,
+        ];
+        const maxExtEnd = Math.max(workDayEnd, mEnd, ...allExtSlots.map((s) => (typeof s.end === 'number' ? s.end : 0)));
+        extendPlan = { slots: allExtSlots, newDayStart: workDayStart, newDayEnd: maxExtEnd };
+      }
+    }
+
+    // Fit plan: keep 100% of movable tasks inside [workDayStart, workDayEnd] by scaling durations proportionally (>= 5 min each)
+    let fitPlan = null;
+    const totalFreeWithinDay = fullDayFreeGaps.reduce((acc, g) => acc + (g.end - g.start), 0);
+    if (movableAll.length > 0 && totalFreeWithinDay >= movableAll.length * 5) {
+      const usableGaps = fullDayFreeGaps.filter((g) => g.end - g.start >= 5);
+      const usableFree = usableGaps.reduce((acc, g) => acc + (g.end - g.start), 0);
+      if (usableGaps.length > 0 && usableFree >= movableAll.length * 5) {
+        // Assign tasks sequentially to usableGaps proportional to gap size
+        const buckets = usableGaps.map((g) => ({ gap: g, tasks: [] }));
+        const totalOrig = movableAll.reduce((acc, m) => acc + m.origDur, 0) || movableAll.length;
+        let gIdx = 0;
+        let cumFreeBefore = usableGaps[0].end - usableGaps[0].start;
+        let cumOrig = 0;
+
+        movableAll.forEach((item, tIdx) => {
+          const remainingTasks = movableAll.length - tIdx;
+          const remainingOrigRatio = (cumOrig + item.origDur * 0.5) / totalOrig;
+          const targetFreeMark = remainingOrigRatio * usableFree;
+
+          while (gIdx < buckets.length - 1 && targetFreeMark > cumFreeBefore) {
+            const laterFree = usableGaps.slice(gIdx + 1).reduce((acc, g) => acc + (g.end - g.start), 0);
+            if (laterFree >= remainingTasks * 5) {
+              gIdx++;
+              cumFreeBefore += usableGaps[gIdx].end - usableGaps[gIdx].start;
+            } else {
+              break;
+            }
+          }
+          // Ensure current bucket doesn't starve if earlier bucket exceeded capacity
+          const curCap = usableGaps[gIdx].end - usableGaps[gIdx].start;
+          if ((buckets[gIdx].tasks.length + 1) * 5 > curCap && gIdx < buckets.length - 1) {
+            gIdx++;
+            cumFreeBefore += usableGaps[gIdx].end - usableGaps[gIdx].start;
+          }
+          buckets[gIdx].tasks.push(item);
+          cumOrig += item.origDur;
+        });
+
+        const fitMovable = [];
+        let fitValid = true;
+        buckets.forEach((b) => {
+          if (b.tasks.length === 0) return;
+          const gLen = b.gap.end - b.gap.start;
+          if (gLen < b.tasks.length * 5) {
+            fitValid = false;
+            return;
+          }
+          const bOrigSum = b.tasks.reduce((acc, t) => acc + t.origDur, 0) || b.tasks.length;
+          let allocated = 0;
+          const durs = b.tasks.map((t, idx) => {
+            const minReserveAfter = (b.tasks.length - idx - 1) * 5;
+            if (idx === b.tasks.length - 1) {
+              return gLen - allocated;
+            }
+            const rawShare = Math.floor((t.origDur / bOrigSum) * gLen);
+            const clamped = Math.max(5, Math.min(gLen - allocated - minReserveAfter, rawShare));
+            allocated += clamped;
+            return clamped;
+          });
+          let tCursor = b.gap.start;
+          b.tasks.forEach((t, idx) => {
+            fitMovable.push({
+              ...t.slot,
+              start: tCursor,
+              end: tCursor + durs[idx],
+              origStart: t.sStart,
+              origEnd: t.sEnd,
+            });
+            tCursor += durs[idx];
+          });
+        });
+
+        if (fitValid && fitMovable.length === movableAll.length) {
+          fitPlan = {
+            slots: [
+              ...cancelledSlots,
+              ...fixedCompleted.map((c) => ({ ...c.slot, start: c.sStart, end: c.sEnd, origStart: c.sStart, origEnd: c.sEnd })),
+              ...fitMovable,
+            ],
+            newDayStart: workDayStart,
+            newDayEnd: Math.max(workDayEnd, mEnd),
+          };
+        }
+      }
+    }
+
+    const totalNeededMins = movableAll.reduce((acc, m) => acc + m.origDur, 0);
+    return {
+      fitsWithinWorkingHours: false,
+      workDayStart,
+      workDayEnd,
+      totalNeededMins,
+      totalFreeWithinDay,
+      extendPlan,
+      fitPlan,
+    };
+  }
+
   function renderCurrentConflictScreen() {
-    const conflict = meetingDraft.conflicts[meetingDraft.conflictIndex];
-    if (!conflict) {
-      openFinalMeetingConfirmScreen();
+    const conflicts = meetingDraft.conflicts || [];
+    if (conflicts.length === 0) {
+      executeMeetingBookingAndSave(null, 'Meeting booked successfully!');
       return;
     }
 
-    const total = meetingDraft.conflicts.length;
-    const cRange = `${formatMinutesTo12Hour(conflict.start)} – ${formatMinutesTo12Hour(conflict.end)}`;
     const mRange = `${formatMinutesTo12Hour(meetingDraft.startMinutes)} – ${formatMinutesTo12Hour(meetingDraft.endMinutes)}`;
+    setMeetingError(meetingConflictError, '');
+    setMeetingError(meetingOverflowError, '');
 
     if (meetingConflictHeaderTitle) {
-      meetingConflictHeaderTitle.textContent = total > 1
-        ? `Schedule Conflict ${meetingDraft.conflictIndex + 1} of ${total}`
-        : 'Schedule Conflict Detected';
+      meetingConflictHeaderTitle.textContent = conflicts.length > 1
+        ? `⚠️ Scheduling Conflict (${conflicts.length} Overlapping Tasks)`
+        : '⚠️ Scheduling Conflict Detected';
     }
     if (meetingConflictHeaderSub) {
-      meetingConflictHeaderSub.textContent = meetingAssistantLang === 'ta'
-        ? 'உங்கள் மீட்டிங் நேரத்திற்கு முன்னுரிமை உண்டு. இந்தப் பழைய வேலையை எப்படி மாற்ற விரும்புகிறீர்கள்?'
-        : 'Your meeting has priority at the selected time. How would you like to handle this existing work?';
+      meetingConflictHeaderSub.textContent = '⚠️ This time is already occupied by another task. There is a scheduling conflict. Would you like to override the existing schedule or cancel this meeting?';
     }
 
-    if (meetingConflictSlotLabel) meetingConflictSlotLabel.textContent = `Slot ${conflict.slotNumber}`;
-    if (meetingConflictTaskTitle) meetingConflictTaskTitle.textContent = conflict.title;
-    if (meetingConflictTaskTime) meetingConflictTaskTime.textContent = cRange;
-    if (meetingConflictMeetingInfo) meetingConflictMeetingInfo.textContent = `${meetingDraft.title} (${mRange})`;
+    if (meetingConflictList) {
+      meetingConflictList.innerHTML = '';
+      conflicts.forEach((c) => {
+        const line = document.createElement('div');
+        line.style.marginBottom = '4px';
+        const cRange = `${formatMinutesTo12Hour(c.start)} – ${formatMinutesTo12Hour(c.end)}`;
+        line.textContent = `• Slot ${c.slotNumber}: "${c.title}" (${cRange})`;
+        meetingConflictList.appendChild(line);
+      });
+    }
+
+    if (meetingConflictMeetingInfo) {
+      const clientSuffix = meetingDraft.clientName ? ` · With ${meetingDraft.clientName}` : '';
+      meetingConflictMeetingInfo.textContent = `${meetingDraft.title} (${mRange})${clientSuffix}`;
+    }
 
     setConflictSubPanel('choose');
     setMeetingAssistantStep('conflict');
 
     speakMeetingAssistant(
-      `Conflict with Slot ${conflict.slotNumber}: ${conflict.title} from ${cRange}. How would you like to handle this existing work?`,
-      `ஸ்லாட் ${conflict.slotNumber} (${conflict.title}) உடன் நேரம் மோதுகிறது. பழைய வேலையை என்ன செய்ய விரும்புகிறீர்கள்?`
+      `This time is already occupied by ${conflicts[0].title}. Would you like to override the existing schedule or cancel this meeting?`,
+      `இந்த நேரம் ஏற்கனவே ${conflicts[0].title} வேலையால் நிரம்பியுள்ளது. அட்டவணையை மாற்றி மீட்டிங் சேர்க்கவா அல்லது ரத்து செய்யவா?`
     );
   }
 
-  function recordConflictResolutionAndAdvance(resolution) {
-    meetingDraft.resolutions[meetingDraft.conflictIndex] = resolution;
-    const nextIdx = meetingDraft.conflictIndex + 1;
-    if (nextIdx < meetingDraft.conflicts.length) {
-      meetingDraft.conflictIndex = nextIdx;
-      renderCurrentConflictScreen();
-    } else {
-      openFinalMeetingConfirmScreen();
-    }
-  }
+  function openMeetingOverflowConfirmationPanel(plan) {
+    meetingDraft.overridePlan = plan;
+    setMeetingError(meetingOverflowError, '');
+    const startLabel = formatMinutesTo12Hour(plan.workDayStart);
+    const endLabel = formatMinutesTo12Hour(plan.workDayEnd);
 
-  // Option 1: Replace / Move This Work
-  function openConflictMoveOption() {
-    const conflict = meetingDraft.conflicts[meetingDraft.conflictIndex];
-    if (!conflict) return;
-
-    setMeetingError(meetingMoveError, '');
-    const cRange = `${formatMinutesTo12Hour(conflict.start)} – ${formatMinutesTo12Hour(conflict.end)}`;
-    if (meetingMoveWorkPreview) {
-      meetingMoveWorkPreview.textContent = `Slot ${conflict.slotNumber}: "${conflict.title}" (${cRange})`;
+    if (meetingOverflowWarningText) {
+      const deficit = Math.max(0, plan.totalNeededMins - plan.totalFreeWithinDay);
+      meetingOverflowWarningText.textContent =
+        `Displaced tasks require ${plan.totalNeededMins} minutes, which exceeds the ${plan.totalFreeWithinDay} minutes available within your existing working hours (${startLabel} – ${endLabel}) by ${deficit} minutes. Please choose how to proceed without dropping any task:`;
     }
 
-    const resolvedSoFar = meetingDraft.resolutions.slice(0, meetingDraft.conflictIndex);
-    const available = getAvailableMeetingMoveSlots(
-      meetingDraft.dateKey,
-      conflict,
-      meetingDraft.startMinutes,
-      meetingDraft.endMinutes,
-      resolvedSoFar
-    );
+    const previewSource = plan.extendPlan || plan.fitPlan;
+    if (meetingOverflowPreviewList) {
+      meetingOverflowPreviewList.innerHTML = '';
+      if (previewSource && Array.isArray(previewSource.slots)) {
+        const activePreview = [
+          ...previewSource.slots.filter((s) => s.status !== 'CANCELLED'),
+          { start: meetingDraft.startMinutes, end: meetingDraft.endMinutes, taskText: `${meetingDraft.title} (New Meeting)`, isNewMeeting: true },
+        ].sort((a, b) => (a.start || 0) - (b.start || 0));
 
-    if (meetingMoveAvailableList) {
-      meetingMoveAvailableList.innerHTML = '';
-      if (available.length === 0) {
-        const p = document.createElement('p');
-        p.className = 'task-search-empty-hint';
-        p.textContent = 'No free non-conflicting slots available before midnight. Please use "Add Existing Work to a New Slot" or adjust the meeting time.';
-        meetingMoveAvailableList.appendChild(p);
-      } else {
-        available.forEach((opt) => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'voice-slot-picker-btn';
-
-          const timeSpan = document.createElement('span');
-          timeSpan.className = 'voice-slot-picker-time';
-          const dur = opt.end - opt.start;
-          timeSpan.textContent = `${formatMinutesTo12Hour(opt.start)} – ${formatMinutesTo12Hour(opt.end)} (${dur} min)`;
-
-          const labelSpan = document.createElement('span');
-          labelSpan.className = 'voice-slot-picker-task';
-          labelSpan.textContent = opt.label;
-
-          btn.appendChild(timeSpan);
-          btn.appendChild(labelSpan);
-
-          btn.addEventListener('click', () => {
-            recordConflictResolutionAndAdvance({
-              slotIndex: conflict.slotIndex,
-              slotNumber: conflict.slotNumber,
-              title: conflict.title,
-              oldStart: conflict.start,
-              oldEnd: conflict.end,
-              status: conflict.status,
-              markedAt: conflict.markedAt,
-              action: 'move',
-              destStart: opt.start,
-              destEnd: opt.end,
-              destSlotLabel: `${opt.label} (${formatMinutesTo12Hour(opt.start)} – ${formatMinutesTo12Hour(opt.end)})`,
-              existingEmptyIdx: opt.existingEmptyIdx,
-            });
-          });
-
-          meetingMoveAvailableList.appendChild(btn);
+        activePreview.forEach((item) => {
+          const row = document.createElement('div');
+          row.className = 'overrun-preview-item';
+          const rangeStr = `${formatMinutesTo12Hour(item.start)} – ${formatMinutesTo12Hour(item.end)}`;
+          const titleStrong = document.createElement('strong');
+          titleStrong.textContent = item.taskText || item.text || 'Task';
+          row.appendChild(titleStrong);
+          const timeDiv = document.createElement('div');
+          if (item.isNewMeeting) {
+            timeDiv.textContent = `${rangeStr} · Reserved Meeting`;
+            timeDiv.style.color = '#16a34a';
+          } else if (typeof item.origStart === 'number' && (item.origStart !== item.start || item.origEnd !== item.end)) {
+            timeDiv.textContent = `${formatMinutesTo12Hour(item.origStart)} – ${formatMinutesTo12Hour(item.origEnd)}  →  ${rangeStr}`;
+          } else {
+            timeDiv.textContent = `${rangeStr} · Unchanged`;
+          }
+          row.appendChild(timeDiv);
+          meetingOverflowPreviewList.appendChild(row);
         });
       }
     }
 
-    setConflictSubPanel('move');
-    speakMeetingAssistant(
-      'Which slot would you like to move this work to?',
-      'இந்த வேலையை எந்த ஸ்லாட்டிற்கு மாற்ற விரும்புகிறீர்கள்?'
-    );
+    if (meetingOverflowExtendBtn) {
+      meetingOverflowExtendBtn.style.display = plan.extendPlan ? 'inline-flex' : 'none';
+    }
+    if (meetingOverflowFitBtn) {
+      meetingOverflowFitBtn.style.display = plan.fitPlan ? 'inline-flex' : 'none';
+    }
+
+    setConflictSubPanel('overflow');
   }
 
-  // Option 2: Add Existing Work to a New Slot
-  function openConflictNewSlotOption() {
-    const conflict = meetingDraft.conflicts[meetingDraft.conflictIndex];
-    if (!conflict) return;
+  async function handleMeetingOverrideClick() {
+    setMeetingError(meetingConflictError, '');
+    const dateKey = meetingDraft.dateKey;
+    loadFromLocalStorage();
+    const existingDay = state.days[dateKey] || null;
+    const plan = computeOverrideRearrangement(existingDay, meetingDraft.startMinutes, meetingDraft.endMinutes);
 
-    setMeetingError(meetingNewslotError, '');
-    const cRange = `${formatMinutesTo12Hour(conflict.start)} – ${formatMinutesTo12Hour(conflict.end)}`;
-    if (meetingNewslotWorkPreview) {
-      meetingNewslotWorkPreview.textContent = `Slot ${conflict.slotNumber}: "${conflict.title}" (${cRange})`;
-    }
-
-    const resolvedSoFar = meetingDraft.resolutions.slice(0, meetingDraft.conflictIndex);
-    const suggested = suggestNewSlotTiming(
-      meetingDraft.dateKey,
-      conflict,
-      meetingDraft.startMinutes,
-      meetingDraft.endMinutes,
-      resolvedSoFar
-    );
-
-    if (meetingNewslotStartInput) meetingNewslotStartInput.value = formatMinutesTo12Hour(suggested.start);
-    if (meetingNewslotEndInput) meetingNewslotEndInput.value = formatMinutesTo12Hour(suggested.end);
-
-    setConflictSubPanel('newslot');
-    if (meetingNewslotStartInput) {
-      setTimeout(() => meetingNewslotStartInput.focus(), 40);
-    }
-    speakMeetingAssistant(
-      'Confirm the new slot timing for your existing work.',
-      'பழைய வேலைக்கான புதிய நேரத்தை உறுதி செய்யவும்.'
-    );
-  }
-
-  function confirmConflictNewSlotOption() {
-    const conflict = meetingDraft.conflicts[meetingDraft.conflictIndex];
-    if (!conflict) return;
-    setMeetingError(meetingNewslotError, '');
-
-    const rawStart = meetingNewslotStartInput ? meetingNewslotStartInput.value.trim() : '';
-    const rawEnd = meetingNewslotEndInput ? meetingNewslotEndInput.value.trim() : '';
-
-    const pStart = parseMeetingStartTime(rawStart);
-    const pEnd = parseMeetingStartTime(rawEnd);
-
-    if (!pStart || !pEnd) {
-      setMeetingError(meetingNewslotError, 'Please enter valid Start and End times (e.g. 10:30 AM and 11:30 AM).');
-      return;
-    }
-
-    if (pEnd.minutes <= pStart.minutes || (pEnd.minutes - pStart.minutes) < 5) {
-      setMeetingError(meetingNewslotError, 'New End Time must be at least 5 minutes after New Start Time.');
-      return;
-    }
-
-    if (pEnd.minutes > 1440) {
-      setMeetingError(meetingNewslotError, 'End time cannot extend past midnight (12:00 AM).');
-      return;
-    }
-
-    const excludeSet = new Set((meetingDraft.conflicts || []).map((c) => c.slotIndex));
-    const resolvedSoFar = meetingDraft.resolutions.slice(0, meetingDraft.conflictIndex);
-    const occupied = getOccupiedRangesForMeeting(
-      meetingDraft.dateKey,
-      excludeSet,
-      meetingDraft.startMinutes,
-      meetingDraft.endMinutes,
-      resolvedSoFar
-    );
-
-    const overlap = checkIntervalHasOverlap(occupied, pStart.minutes, pEnd.minutes);
-    if (overlap) {
-      setMeetingError(
-        meetingNewslotError,
-        `Overlaps with ${overlap.label} (${formatMinutesTo12Hour(overlap.start)} – ${formatMinutesTo12Hour(overlap.end)}). Please choose a non-overlapping timing.`
+    if (plan.fitsWithinWorkingHours) {
+      await executeMeetingBookingAndSave(
+        plan.slots,
+        'Meeting booked successfully! Your existing work schedule has been automatically adjusted.',
+        plan.workDayStart,
+        plan.workDayEnd,
+        meetingConflictError
       );
       return;
     }
 
-    const timeRange = `${formatMinutesTo12Hour(pStart.minutes)} – ${formatMinutesTo12Hour(pEnd.minutes)}`;
-    recordConflictResolutionAndAdvance({
-      slotIndex: conflict.slotIndex,
-      slotNumber: conflict.slotNumber,
-      title: conflict.title,
-      oldStart: conflict.start,
-      oldEnd: conflict.end,
-      status: conflict.status,
-      markedAt: conflict.markedAt,
-      action: 'new_slot',
-      destStart: pStart.minutes,
-      destEnd: pEnd.minutes,
-      destSlotLabel: `New Slot (${timeRange})`,
-      existingEmptyIdx: null,
-    });
-  }
-
-  // Option 3: Cancel This Work
-  function openConflictCancelOption() {
-    const conflict = meetingDraft.conflicts[meetingDraft.conflictIndex];
-    if (!conflict) return;
-
-    const cRange = `${formatMinutesTo12Hour(conflict.start)} – ${formatMinutesTo12Hour(conflict.end)}`;
-    if (meetingCancelWorkPreview) {
-      meetingCancelWorkPreview.textContent = `Slot ${conflict.slotNumber}: "${conflict.title}" (${cRange})`;
+    // Cannot fit all displaced tasks cleanly within existing [Starting Time, Ending Time] -> ask confirmation explicitly
+    if (!plan.extendPlan && !plan.fitPlan) {
+      setMeetingError(
+        meetingConflictError,
+        'Could not rearrange all existing tasks within today before midnight (12:00 AM). Please choose another meeting time or shorter duration.'
+      );
+      return;
     }
 
-    setConflictSubPanel('cancel');
-    speakMeetingAssistant(
-      `Are you sure you want to cancel Slot ${conflict.slotNumber}, ${conflict.title}?`,
-      `ஸ்லாட் ${conflict.slotNumber} (${conflict.title})-ஐ ரத்து செய்ய உறுதியாக இருக்கிறீர்களா?`
-    );
-  }
-
-  function confirmConflictCancelOption() {
-    const conflict = meetingDraft.conflicts[meetingDraft.conflictIndex];
-    if (!conflict) return;
-
-    recordConflictResolutionAndAdvance({
-      slotIndex: conflict.slotIndex,
-      slotNumber: conflict.slotNumber,
-      title: conflict.title,
-      oldStart: conflict.start,
-      oldEnd: conflict.end,
-      status: conflict.status,
-      markedAt: conflict.markedAt,
-      action: 'cancel',
-      destStart: null,
-      destEnd: null,
-      destSlotLabel: null,
-      existingEmptyIdx: null,
-    });
+    openMeetingOverflowConfirmationPanel(plan);
   }
 
   function openFinalMeetingConfirmScreen() {
@@ -7715,7 +7888,7 @@
     );
   }
 
-  function handleMeetingStep2Next() {
+  async function handleMeetingStep2Next() {
     setMeetingError(meetingStep2Error, '');
     const customTitle = meetingTitleInput ? meetingTitleInput.value.trim() : '';
     meetingDraft.title = customTitle || meetingDraft.title || 'Meeting';
@@ -7750,96 +7923,134 @@
       meetingStartTimeInput.value = formatMinutesTo12Hour(parsedStart.minutes);
     }
 
-    const ok = updateMeetingStep2Calculation();
+    const rawEnd = meetingEndTimeInput ? meetingEndTimeInput.value.trim() : '';
+    const ok = updateMeetingStep2Calculation(rawEnd ? 'end' : 'start');
     if (!ok) return;
 
-    // Detect overlapping work slots cleanly — priority belongs to the meeting!
-    const conflicts = getMeetingConflicts(meetingDraft.dateKey, meetingDraft.startMinutes, meetingDraft.endMinutes);
+    const dateKey = meetingDraft.dateKey;
+    const mStart = meetingDraft.startMinutes;
+    const mEnd = meetingDraft.endMinutes;
+
+    // Ensure latest saved schedule for selected date is loaded before conflict/duplicate check
+    loadFromLocalStorage();
+    if (supabaseClient && currentUserId && currentUserId !== 'anonymous' && !state.days[dateKey]) {
+      try {
+        await loadRange(dateKey, dateKey);
+      } catch (e) {
+        // Proceed with local data if offline
+      }
+    }
+
+    // Prevent duplicate meeting bookings on the same date/time/title
+    const existingDay = state.days[dateKey];
+    if (existingDay && Array.isArray(existingDay.slots)) {
+      const mTitleLower = (meetingDraft.title || 'Meeting').trim().toLowerCase();
+      const dupMeeting = existingDay.slots.find((s, idx) => {
+        if (!s || isSlotEmpty(s) || s.status === 'CANCELLED') return false;
+        const sStart = getEffectiveSlotStart(existingDay, idx);
+        const sEnd = typeof s.end === 'number' && !isNaN(s.end) ? s.end : null;
+        const tText = (s.taskText || s.text || '').trim().toLowerCase();
+        return sStart === mStart && sEnd === mEnd && tText === mTitleLower;
+      });
+      if (dupMeeting) {
+        setMeetingError(meetingStep2Error, 'A duplicate meeting with the same title and time is already scheduled on this date.');
+        return;
+      }
+    }
+
+    // Check for any partial or complete overlaps with existing work slots or meetings
+    const conflicts = getMeetingConflicts(dateKey, mStart, mEnd);
     meetingDraft.conflicts = conflicts;
     meetingDraft.conflictIndex = 0;
     meetingDraft.resolutions = [];
+    meetingDraft.overridePlan = null;
 
     if (conflicts.length > 0) {
+      // Occupied: DO NOT save automatically — display conflict warning with Override & Cancel only
       renderCurrentConflictScreen();
     } else {
-      openFinalMeetingConfirmScreen();
+      // Selected meeting time is free: book and save immediately
+      await executeMeetingBookingAndSave(null, 'Meeting booked successfully!', null, null, meetingStep2Error);
     }
   }
 
-  async function confirmAndSaveMeeting() {
-    setMeetingError(meetingStep3Error, '');
+  async function executeMeetingBookingAndSave(
+    rearrangedSlotsOrNull,
+    successBannerTitle,
+    overrideDayStart = null,
+    overrideDayEnd = null,
+    targetErrorEl = meetingStep3Error
+  ) {
+    setMeetingError(targetErrorEl, '');
     const dateKey = meetingDraft.dateKey;
     const mStart = meetingDraft.startMinutes;
     const mEnd = meetingDraft.endMinutes;
     const mDur = meetingDraft.durationMinutes;
     const mTitle = (meetingDraft.title || 'Meeting').trim();
-    const resolutions = meetingDraft.resolutions || [];
 
     if (!dateKey || mStart === null || mEnd === null || mEnd <= mStart || mDur < 5) {
-      setMeetingError(meetingStep3Error, 'Invalid meeting details. Please go back and check start time and duration.');
-      return;
+      setMeetingError(targetErrorEl, 'Invalid meeting details. Please check your date, start time, and end time.');
+      return false;
     }
 
-    if (meetingConfirmSaveBtn) {
-      meetingConfirmSaveBtn.disabled = true;
-      meetingConfirmSaveBtn.textContent = 'Saving…';
-    }
+    const actionButtons = [
+      meetingStep2NextBtn,
+      meetingConflictOverrideBtn,
+      meetingOverflowExtendBtn,
+      meetingOverflowFitBtn,
+      meetingConfirmSaveBtn,
+    ].filter(Boolean);
+    actionButtons.forEach((btn) => { btn.disabled = true; });
 
-    // Take full pre-save snapshot for atomic rollback safety
     const prevDaySnapshot = state.days[dateKey] ? JSON.parse(JSON.stringify(state.days[dateKey])) : null;
     const hadDayPreviously = Boolean(state.days[dateKey]);
 
     try {
-      // Refresh latest schedule from localStorage
       loadFromLocalStorage();
       const postLoadSnapshot = state.days[dateKey] ? JSON.parse(JSON.stringify(state.days[dateKey])) : prevDaySnapshot;
-
       const existingDay = state.days[dateKey];
-      const workingSlots = existingDay && Array.isArray(existingDay.slots)
-        ? existingDay.slots.map((s) => ({ ...s }))
-        : [];
 
-      // 1. Apply all confirmed conflict resolutions onto cloned workingSlots
-      const removedEmptyIndices = new Set();
-      resolutions.forEach((res) => {
-        const target = workingSlots[res.slotIndex];
-        if (!target) return;
+      let baseSlots;
+      if (Array.isArray(rearrangedSlotsOrNull)) {
+        // Use rearranged slots & strip temporary preview markers (`origStart`/`origEnd`)
+        baseSlots = rearrangedSlotsOrNull
+          .filter((s) => s && !isSlotEmpty(s))
+          .map((s) => {
+            const copy = { ...s };
+            delete copy.origStart;
+            delete copy.origEnd;
+            return copy;
+          });
+      } else {
+        baseSlots = existingDay && Array.isArray(existingDay.slots)
+          ? existingDay.slots.filter((s) => s && !isSlotEmpty(s)).map((s) => ({ ...s }))
+          : [];
+      }
 
-        if (res.action === 'cancel') {
-          target.status = 'CANCELLED';
-          target.markedAt = getIsoTimestamp();
-        } else if (res.action === 'move' || res.action === 'new_slot') {
-          if (typeof res.existingEmptyIdx === 'number' && res.existingEmptyIdx !== res.slotIndex) {
-            removedEmptyIndices.add(res.existingEmptyIdx);
-          }
-          target.start = res.destStart;
-          target.end = res.destEnd;
-          // Preserve original task title, status, and history
-          target.taskText = res.title;
-          target.text = res.title;
-          target.status = res.status || target.status || 'NONE';
-          target.markedAt = res.markedAt || target.markedAt || null;
-        }
-      });
-
-      // Remove empty placeholder slots and any unused target empty slots
-      const cleanedSlots = workingSlots.filter((s, idx) => {
-        if (removedEmptyIndices.has(idx)) return false;
-        return !isSlotEmpty(s);
-      });
-
-      // Verify no duplicate meeting record and no unresolved active overlap with meeting
-      const dupMeeting = cleanedSlots.find((s) => {
+      // Final safeguard: never save duplicate or unresolved active overlaps
+      const dupMeeting = baseSlots.find((s) => {
         if (s.status === 'CANCELLED') return false;
         const tText = (s.taskText || s.text || '').trim().toLowerCase();
         return s.start === mStart && s.end === mEnd && tText === mTitle.toLowerCase();
       });
       if (dupMeeting) {
-        setMeetingError(meetingStep3Error, 'A duplicate meeting with the same title and timing already exists.');
-        return;
+        setMeetingError(targetErrorEl, 'A duplicate meeting with the same title and timing already exists.');
+        return false;
       }
 
-      // 2. Schedule the meeting at the exact requested date and time
+      // Clear stale triggered reminder keys for any slots whose time changed during rearrangement
+      if (typeof reminderRuntime !== 'undefined' && reminderRuntime && reminderRuntime.triggeredKeys && Array.isArray(rearrangedSlotsOrNull)) {
+        rearrangedSlotsOrNull.forEach((s) => {
+          if (s && typeof s.origStart === 'number' && (s.origStart !== s.start || s.origEnd !== s.end) && s.id) {
+            const prefix = `${dateKey}:${s.id}:`;
+            Object.keys(reminderRuntime.triggeredKeys).forEach((k) => {
+              if (k.startsWith(prefix)) delete reminderRuntime.triggeredKeys[k];
+            });
+          }
+        });
+        saveReminderRuntimeToLocalStorage();
+      }
+
       const meetingSlot = {
         id: `meeting-${dateKey}-${mStart}-${mEnd}`,
         start: mStart,
@@ -7856,10 +8067,9 @@
         reminderLang: meetingDraft.reminderLang || meetingAssistantLang || 'en',
         startedAt: null,
       };
-      cleanedSlots.push(meetingSlot);
+      baseSlots.push(meetingSlot);
 
-      // Sort chronologically; if equal start, keep active slot before CANCELLED
-      cleanedSlots.sort((a, b) => {
+      baseSlots.sort((a, b) => {
         const aS = typeof a.start === 'number' ? a.start : 0;
         const bS = typeof b.start === 'number' ? b.start : 0;
         if (aS !== bS) return aS - bS;
@@ -7868,9 +8078,13 @@
         return aCan - bCan;
       });
 
-      let minStart = existingDay && typeof existingDay.startMinutes === 'number' ? existingDay.startMinutes : mStart;
-      let maxEnd = existingDay && typeof existingDay.endMinutes === 'number' ? existingDay.endMinutes : mEnd;
-      cleanedSlots.forEach((s) => {
+      let minStart = typeof overrideDayStart === 'number'
+        ? overrideDayStart
+        : (existingDay && typeof existingDay.startMinutes === 'number' ? existingDay.startMinutes : mStart);
+      let maxEnd = typeof overrideDayEnd === 'number'
+        ? overrideDayEnd
+        : (existingDay && typeof existingDay.endMinutes === 'number' ? existingDay.endMinutes : mEnd);
+      baseSlots.forEach((s) => {
         if (typeof s.start === 'number' && s.start < minStart) minStart = s.start;
         if (typeof s.end === 'number' && s.end > maxEnd) maxEnd = s.end;
       });
@@ -7878,35 +8092,32 @@
       const nextDayData = {
         startMinutes: minStart,
         endMinutes: maxEnd,
-        slots: cleanedSlots,
-        savedAt: (existingDay && existingDay.savedAt) ? existingDay.savedAt : getIsoTimestamp(),
+        slots: baseSlots,
+        savedAt: getIsoTimestamp(),
       };
 
-      // Commit to in-memory state + localStorage
       state.days[dateKey] = nextDayData;
       saveToLocalStorage();
 
-      // Persist through existing Supabase mechanism
       let remoteSyncError = null;
       if (supabaseClient && currentUserId && currentUserId !== 'anonymous') {
         try {
           await syncDayToSupabase(dateKey, true);
         } catch (supaErr) {
-          // If online and Supabase explicitly rejected write, roll back atomically so state stays consistent
           const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
           if (!isOffline) {
             if (postLoadSnapshot) state.days[dateKey] = postLoadSnapshot;
             else if (!hadDayPreviously) delete state.days[dateKey];
             saveToLocalStorage();
-            setMeetingError(meetingStep3Error, 'Could not save changes to Supabase. No existing work was modified.');
-            return;
+            setMeetingError(targetErrorEl, 'Could not save changes to Supabase. No existing work was modified.');
+            return false;
           }
           remoteSyncError = supaErr;
           console.warn('Offline Supabase save deferred (saved locally):', supaErr);
         }
       }
 
-      // Refresh all relevant planner views, summaries, and reminders
+      // Refresh planner UI views & reminder checks immediately
       const todayStr = getLocalDateKey(todayDate);
       if (dateKey === todayStr) {
         cachedTodaySlots = getTodayWorkProgressSlots();
@@ -7947,33 +8158,34 @@
         );
       } else {
         showMeetingStatusBanner(
-          meetingAssistantLang === 'ta'
-            ? 'மீட்டிங் வெற்றிகரமாக சேமிக்கப்பட்டது!'
-            : 'Meeting scheduled successfully!',
+          successBannerTitle || 'Meeting booked successfully!',
           `${mTitle} · ${sStr} – ${eStr} (${durLabel}) · ${dateDisplay}`,
           false
         );
       }
 
       speakMeetingAssistant(
-        `Meeting confirmed from ${sStr} to ${eStr}.`,
+        successBannerTitle || `Meeting confirmed from ${sStr} to ${eStr}.`,
         `${sStr} முதல் ${eStr} வரை மீட்டிங் சேமிக்கப்பட்டது.`
       );
+      return true;
     } catch (err) {
-      console.error('Confirm meeting error (rolling back):', err);
+      console.error('Meeting save error (rolling back):', err);
       if (prevDaySnapshot) {
         state.days[dateKey] = prevDaySnapshot;
       } else if (!hadDayPreviously) {
         delete state.days[dateKey];
       }
       saveToLocalStorage();
-      setMeetingError(meetingStep3Error, 'Could not save meeting. All existing work has been preserved.');
+      setMeetingError(targetErrorEl, 'Could not save meeting. All existing work has been preserved.');
+      return false;
     } finally {
-      if (meetingConfirmSaveBtn) {
-        meetingConfirmSaveBtn.disabled = false;
-        meetingConfirmSaveBtn.textContent = 'Confirm';
-      }
+      actionButtons.forEach((btn) => { btn.disabled = false; });
     }
+  }
+
+  async function confirmAndSaveMeeting() {
+    await executeMeetingBookingAndSave(null, 'Meeting booked successfully!', null, null, meetingStep3Error);
   }
 
   function handleMeetingRequestVoiceInput(spokenText) {
@@ -8104,20 +8316,37 @@
       if (meetingStartTimeInput) {
         meetingStartTimeInput.value = formatMinutesTo12Hour(nowMins);
       }
-      updateMeetingStep2Calculation();
+      updateMeetingStep2Calculation('start');
     });
   }
   if (meetingStartTimeInput) {
-    meetingStartTimeInput.addEventListener('input', updateMeetingStep2Calculation);
+    meetingStartTimeInput.addEventListener('input', () => updateMeetingStep2Calculation('start'));
     meetingStartTimeInput.addEventListener('blur', () => {
       const val = meetingStartTimeInput.value.trim();
       const parsed = parseMeetingStartTime(val);
       if (parsed) {
         meetingStartTimeInput.value = formatMinutesTo12Hour(parsed.minutes);
-        updateMeetingStep2Calculation();
+        updateMeetingStep2Calculation('start');
       }
     });
     meetingStartTimeInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleMeetingStep2Next();
+      }
+    });
+  }
+  if (meetingEndTimeInput) {
+    meetingEndTimeInput.addEventListener('input', () => updateMeetingStep2Calculation('end'));
+    meetingEndTimeInput.addEventListener('blur', () => {
+      const val = meetingEndTimeInput.value.trim();
+      const parsed = parseMeetingStartTime(val);
+      if (parsed) {
+        meetingEndTimeInput.value = formatMinutesTo12Hour(parsed.minutes);
+        updateMeetingStep2Calculation('end');
+      }
+    });
+    meetingEndTimeInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
         handleMeetingStep2Next();
@@ -8140,7 +8369,6 @@
     meetingConfirmBackBtn.addEventListener('click', () => {
       setMeetingError(meetingStep3Error, '');
       if (meetingDraft.conflicts && meetingDraft.conflicts.length > 0) {
-        meetingDraft.conflictIndex = Math.max(0, meetingDraft.conflicts.length - 1);
         renderCurrentConflictScreen();
       } else {
         setMeetingAssistantStep(2);
@@ -8164,52 +8392,49 @@
     });
   }
 
-  // Conflict Resolution Option Listeners
-  if (meetingConflictOptMoveBtn) {
-    meetingConflictOptMoveBtn.addEventListener('click', openConflictMoveOption);
+  // Conflict Resolution Listeners (Override vs Cancel + Overflow Confirmation)
+  if (meetingConflictOverrideBtn) {
+    meetingConflictOverrideBtn.addEventListener('click', handleMeetingOverrideClick);
   }
-  if (meetingConflictOptNewslotBtn) {
-    meetingConflictOptNewslotBtn.addEventListener('click', openConflictNewSlotOption);
-  }
-  if (meetingConflictOptCancelBtn) {
-    meetingConflictOptCancelBtn.addEventListener('click', openConflictCancelOption);
-  }
-  if (meetingConflictBackBtn) {
-    meetingConflictBackBtn.addEventListener('click', () => {
-      if (meetingDraft.conflictIndex > 0) {
-        meetingDraft.conflictIndex--;
-        renderCurrentConflictScreen();
-      } else {
-        setMeetingAssistantStep(2);
-      }
+  if (meetingConflictCancelMeetingBtn) {
+    meetingConflictCancelMeetingBtn.addEventListener('click', () => {
+      meetingDraft.overridePlan = null;
+      meetingDraft.conflicts = [];
+      closeMeetingAssistantDialog();
     });
   }
-  if (meetingConflictAbortBtn) {
-    meetingConflictAbortBtn.addEventListener('click', closeMeetingAssistantDialog);
+  if (meetingOverflowExtendBtn) {
+    meetingOverflowExtendBtn.addEventListener('click', async () => {
+      const plan = meetingDraft.overridePlan;
+      if (!plan || !plan.extendPlan) return;
+      await executeMeetingBookingAndSave(
+        plan.extendPlan.slots,
+        'Meeting booked successfully! Your existing work schedule has been automatically adjusted.',
+        plan.extendPlan.newDayStart,
+        plan.extendPlan.newDayEnd,
+        meetingOverflowError
+      );
+    });
   }
-  if (meetingConflictMoveBackBtn) {
-    meetingConflictMoveBackBtn.addEventListener('click', () => setConflictSubPanel('choose'));
+  if (meetingOverflowFitBtn) {
+    meetingOverflowFitBtn.addEventListener('click', async () => {
+      const plan = meetingDraft.overridePlan;
+      if (!plan || !plan.fitPlan) return;
+      await executeMeetingBookingAndSave(
+        plan.fitPlan.slots,
+        'Meeting booked successfully! Your existing work schedule has been automatically adjusted.',
+        plan.fitPlan.newDayStart,
+        plan.fitPlan.newDayEnd,
+        meetingOverflowError
+      );
+    });
   }
-  if (meetingConflictMoveCancelBtn) {
-    meetingConflictMoveCancelBtn.addEventListener('click', closeMeetingAssistantDialog);
-  }
-  if (meetingConflictNewslotBackBtn) {
-    meetingConflictNewslotBackBtn.addEventListener('click', () => setConflictSubPanel('choose'));
-  }
-  if (meetingConflictNewslotCancelBtn) {
-    meetingConflictNewslotCancelBtn.addEventListener('click', closeMeetingAssistantDialog);
-  }
-  if (meetingConflictNewslotConfirmBtn) {
-    meetingConflictNewslotConfirmBtn.addEventListener('click', confirmConflictNewSlotOption);
-  }
-  if (meetingConflictCancelBackBtn) {
-    meetingConflictCancelBackBtn.addEventListener('click', () => setConflictSubPanel('choose'));
-  }
-  if (meetingConflictCancelAbortBtn) {
-    meetingConflictCancelAbortBtn.addEventListener('click', closeMeetingAssistantDialog);
-  }
-  if (meetingConflictCancelConfirmBtn) {
-    meetingConflictCancelConfirmBtn.addEventListener('click', confirmConflictCancelOption);
+  if (meetingOverflowCancelBtn) {
+    meetingOverflowCancelBtn.addEventListener('click', () => {
+      meetingDraft.overridePlan = null;
+      meetingDraft.conflicts = [];
+      closeMeetingAssistantDialog();
+    });
   }
 
   // =========================================================================
