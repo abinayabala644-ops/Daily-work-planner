@@ -1638,6 +1638,54 @@
       background: #fef2f2;
     }
 
+    /* Home Push Notification Setting Card */
+    .home-push-card {
+      margin-top: 18px;
+      padding: 16px 18px;
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-radius: 14px;
+    }
+
+    .home-push-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .home-push-title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .home-push-title {
+      margin: 0;
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: var(--slate-900);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .home-push-status-msg {
+      margin: 0;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--slate-600);
+    }
+
+    .home-push-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
     /* Reminder Center Tabs & Settings */
     .reminder-center-tabs {
       display: flex;
@@ -4774,6 +4822,19 @@
       background: #374151;
     }
 
+    [data-theme="dark"] .home-push-card {
+      background: #111827;
+      border-color: #374151;
+    }
+
+    [data-theme="dark"] .home-push-title {
+      color: #f9fafb;
+    }
+
+    [data-theme="dark"] .home-push-status-msg {
+      color: #9ca3af;
+    }
+
     [data-theme="dark"] .reminder-tab-btn {
       background: #1f2937;
       border-color: #374151;
@@ -5220,6 +5281,28 @@
           <h2 class="today-progress-title">Today’s Work Progress</h2>
           <div id="home-today-progress-content" aria-live="off">
             <p class="today-progress-message">Loading…</p>
+          </div>
+        </div>
+
+        <!-- PUSH NOTIFICATIONS SETTING CARD -->
+        <div id="home-push-settings-card" class="home-push-card">
+          <div class="home-push-header">
+            <div class="home-push-title-wrap">
+              <label for="home-push-toggle" class="home-push-title">
+                <span aria-hidden="true">📣</span> Push Notifications
+              </label>
+              <p id="home-push-status-text" class="home-push-status-msg">Checking notification status…</p>
+            </div>
+            <input type="checkbox" id="home-push-toggle" class="reminder-switch-input"
+              aria-label="Enable or Disable Push Notifications" />
+          </div>
+          <div id="home-push-blocked-help" class="field-error-text" style="display: none; margin-top: 8px; font-size: 0.82rem; line-height: 1.45;">
+            Notifications are blocked in your browser. Click the lock/tune icon beside the address bar &rarr; Site Settings &rarr; set Notifications to <strong>Allow</strong>, then toggle Push Notifications ON.
+          </div>
+          <div id="home-push-feedback" class="field-error-text" style="display: none; margin-top: 8px; font-size: 0.82rem;"></div>
+          <div class="home-push-actions">
+            <button type="button" id="home-push-test-btn" class="btn-vr-action" style="min-height: 36px; font-size: 0.8rem; display: none;">Send Test Notification</button>
+            <button type="button" id="home-push-open-settings-btn" class="btn-vr-action" style="min-height: 36px; font-size: 0.8rem;">Reminder Settings</button>
           </div>
         </div>
       </div>
@@ -6701,6 +6784,7 @@
           <div class="voice-comparison-label">Audio &amp; Notification Status:</div>
           <div id="setting-permission-status" class="voice-comparison-val" style="font-weight: 600; margin-bottom: 6px;"></div>
           <div id="setting-timezone-info" class="voice-comparison-val" style="font-size: 0.84rem; margin-bottom: 6px;"></div>
+          <div id="setting-push-feedback" class="field-error-text" style="display: none; margin-top: 6px; font-size: 0.82rem;"></div>
           <div id="setting-blocked-instructions" class="field-error-text" style="display: none; margin-top: 6px; font-size: 0.82rem; line-height: 1.45;">
             Notifications are currently blocked in your browser. To enable them: click the lock/tune icon next to the website address bar &rarr; Site Settings &rarr; set Notifications to <strong>Allow</strong>, then reload or toggle Push Notifications back ON.
           </div>
@@ -6709,8 +6793,11 @@
           </div>
         </div>
 
-        <div class="modal-actions" style="margin-top: 14px; justify-content: space-between;">
-          <button type="button" id="setting-test-voice-btn" class="btn btn-secondary">🔊 Test Voice Audio</button>
+        <div class="modal-actions" style="margin-top: 14px; justify-content: space-between; flex-wrap: wrap;">
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" id="setting-test-voice-btn" class="btn btn-secondary">🔊 Test Voice</button>
+            <button type="button" id="setting-test-push-btn" class="btn btn-secondary">📣 Test Push</button>
+          </div>
           <button type="button" id="setting-done-btn" class="btn btn-primary">Done</button>
         </div>
       </div>

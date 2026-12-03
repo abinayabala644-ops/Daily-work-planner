@@ -1,0 +1,8 @@
+# Supabase project CLI configuration
+# Keeps verify_jwt disabled at the gateway ONLY for send-scheduled-push so:
+#   - GET ?action=vapid-public-key can serve ONLY the public VAPID key even with sb_publishable_* apps
+#   - Scheduled cron POST requests are authenticated inside index.ts via PUSH_CRON_SECRET (never unauthenticated)
+#   - Test push POST requests are strictly authenticated inside index.ts via supabase.auth.getUser(jwt)
+
+[functions.send-scheduled-push]
+verify_jwt = false

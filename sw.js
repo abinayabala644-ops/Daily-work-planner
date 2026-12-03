@@ -69,3 +69,32 @@ self.addEventListener('notificationclick', (event) => {
     })
   );
 });
+
+// Handle rotated or expired browser push subscriptions seamlessly
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const appServerKey = event.oldSubscription && event.oldSubscription.options
+        ? event.oldSubscription.options.applicationServerKey
+        : null;
+      if (!appServerKey) return;
+
+      const newSub = await self.registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: appServerKey,
+      });
+
+      const subJson = newSub.toJSON ? newSub.toJSON() : JSON.parse(JSON.stringify(newSub));
+      const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of clientList) {
+        client.postMessage({
+          type: 'PUSH_SUBSCRIPTION_CHANGED',
+          oldEndpoint: event.oldSubscription ? event.oldSubscription.endpoint : null,
+          subscription: subJson,
+        });
+      }
+    } catch (err) {
+      console.warn('Service worker pushsubscriptionchange handling failed:', err);
+    }
+  })());
+});

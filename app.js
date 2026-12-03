@@ -8564,9 +8564,19 @@
   const settingDefaultLang = document.getElementById('setting-default-lang');
   const settingPermissionStatus = document.getElementById('setting-permission-status');
   const settingTimezoneInfo = document.getElementById('setting-timezone-info');
+  const settingPushFeedback = document.getElementById('setting-push-feedback');
   const settingBlockedInstructions = document.getElementById('setting-blocked-instructions');
   const settingTestVoiceBtn = document.getElementById('setting-test-voice-btn');
+  const settingTestPushBtn = document.getElementById('setting-test-push-btn');
   const settingDoneBtn = document.getElementById('setting-done-btn');
+
+  // Home Push Notifications Card DOM Elements
+  const homePushToggle = document.getElementById('home-push-toggle');
+  const homePushStatusText = document.getElementById('home-push-status-text');
+  const homePushBlockedHelp = document.getElementById('home-push-blocked-help');
+  const homePushFeedback = document.getElementById('home-push-feedback');
+  const homePushTestBtn = document.getElementById('home-push-test-btn');
+  const homePushOpenSettingsBtn = document.getElementById('home-push-open-settings-btn');
 
   // --- Reminder Engine State & User-Scoped Storage Helpers ---
   function getDetectedTimezone() {
@@ -9254,6 +9264,9 @@
   }
 
   // --- Service Worker & Web Push Subscription ---
+  let cachedRemoteVapidPublicKey = '';
+  let lastPushSubscribeResult = null;
+
   function urlBase64ToUint8Array(base64String) {
     const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
     const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -9265,12 +9278,100 @@
     return outputArray;
   }
 
+  function uint8ArraysEqual(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
   function getConfiguredVapidPublicKey() {
     if (typeof VAPID_PUBLIC_KEY !== 'undefined' && VAPID_PUBLIC_KEY) return String(VAPID_PUBLIC_KEY).trim();
     if (typeof window !== 'undefined' && window.DAILY_PLANNER_VAPID_PUBLIC_KEY) {
       return String(window.DAILY_PLANNER_VAPID_PUBLIC_KEY).trim();
     }
+    return cachedRemoteVapidPublicKey || '';
+  }
+
+  async function getConfiguredVapidPublicKeyAsync() {
+    const localKey = getConfiguredVapidPublicKey();
+    if (localKey) return localKey;
+
+    if (typeof SUPABASE_URL === 'undefined' || !SUPABASE_URL || areKeysPlaceholder()) return '';
+    try {
+      const endpointUrl = `${SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/send-scheduled-push?action=vapid-public-key`;
+      const headers = {};
+      if (typeof SUPABASE_ANON_KEY !== 'undefined' && SUPABASE_ANON_KEY) {
+        headers.apikey = SUPABASE_ANON_KEY;
+      }
+      // Prefer authenticated user's JWT over publishable key so JWT gateway checks pass cleanly too
+      if (supabaseClient && supabaseClient.auth && typeof supabaseClient.auth.getSession === 'function') {
+        try {
+          const { data: sessData } = await supabaseClient.auth.getSession();
+          const accessToken = sessData && sessData.session ? sessData.session.access_token : '';
+          if (accessToken) {
+            headers.Authorization = `Bearer ${accessToken}`;
+          }
+        } catch (e) {}
+      }
+      const resp = await fetch(endpointUrl, { method: 'GET', headers });
+      if (!resp.ok) return '';
+      const json = await resp.json();
+      if (json && typeof json.publicKey === 'string' && json.publicKey.trim()) {
+        cachedRemoteVapidPublicKey = json.publicKey.trim();
+        return cachedRemoteVapidPublicKey;
+      }
+    } catch (e) {
+      console.warn('Could not fetch VAPID public key from Edge Function:', e);
+    }
     return '';
+  }
+
+  function setPushFeedbackMessage(msg, isError = false) {
+    [homePushFeedback, settingPushFeedback].forEach((el) => {
+      if (!el) return;
+      if (!msg) {
+        el.textContent = '';
+        el.style.display = 'none';
+        el.style.color = '';
+        return;
+      }
+      el.textContent = msg;
+      el.style.display = 'block';
+      el.style.color = isError ? '#dc2626' : '#16a34a';
+    });
+  }
+
+  async function savePushSubscriptionToSupabase(subJson, oldEndpointToDelete = null) {
+    if (!supabaseClient || !currentUserId || currentUserId === 'anonymous' || !subJson || !subJson.endpoint) {
+      return { ok: false, reason: 'User session unavailable.' };
+    }
+    if (oldEndpointToDelete && oldEndpointToDelete !== subJson.endpoint) {
+      try {
+        await supabaseClient
+          .from('push_subscriptions')
+          .delete()
+          .eq('user_id', currentUserId)
+          .eq('endpoint', oldEndpointToDelete);
+      } catch (e) {}
+    }
+
+    const { error: upsertErr } = await supabaseClient
+      .from('push_subscriptions')
+      .upsert({
+        user_id: currentUserId,
+        endpoint: subJson.endpoint,
+        subscription: subJson,
+        timezone: getDetectedTimezone(),
+        enabled: true,
+        updated_at: getIsoTimestamp(),
+      }, { onConflict: 'user_id,endpoint' });
+
+    if (upsertErr) {
+      return { ok: false, reason: upsertErr.message || 'Could not save push subscription to Supabase.' };
+    }
+    return { ok: true };
   }
 
   async function registerServiceWorkerForPush() {
@@ -9280,11 +9381,14 @@
     }
     try {
       swRegistration = await navigator.serviceWorker.register('./sw.js');
-      // Listen for notification action clicks from sw.js when tab opens or is active
-      navigator.serviceWorker.addEventListener('message', (event) => {
+      // Listen for notification clicks or subscription rotation from sw.js
+      navigator.serviceWorker.addEventListener('message', async (event) => {
         if (!event || !event.data) return;
         if (event.data.type === 'PUSH_NOTIFICATION_ACTION') {
           runReminderAndOverrunEngine();
+        } else if (event.data.type === 'PUSH_SUBSCRIPTION_CHANGED' && event.data.subscription) {
+          await savePushSubscriptionToSupabase(event.data.subscription, event.data.oldEndpoint || null);
+          updateReminderSettingsUI();
         }
       });
       return swRegistration;
@@ -9295,8 +9399,18 @@
   }
 
   async function subscribeUserToWebPush() {
+    setPushFeedbackMessage('');
     if (typeof Notification === 'undefined') {
-      return { ok: false, reason: 'Notifications are not supported in this browser.' };
+      return { ok: false, errorCode: 'unsupported', reason: 'Push notifications are not supported in this browser.' };
+    }
+
+    const isSecure = window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    if (!isSecure || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+      return {
+        ok: false,
+        errorCode: 'unsupported_env',
+        reason: 'Web Push requires HTTPS (or localhost) with Service Worker & PushManager support.'
+      };
     }
 
     let perm = Notification.permission;
@@ -9305,62 +9419,104 @@
     }
     updateReminderSettingsUI();
 
+    if (perm === 'denied') {
+      return {
+        ok: false,
+        errorCode: 'permission_denied',
+        reason: 'Notification permission is blocked in your browser. Please allow Notifications in Site Settings.'
+      };
+    }
     if (perm !== 'granted') {
-      return { ok: false, reason: 'Notification permission was denied or dismissed.' };
+      return {
+        ok: false,
+        errorCode: 'permission_dismissed',
+        reason: 'Notification permission prompt was dismissed. Please click Allow when prompted.'
+      };
     }
 
-    const reg = swRegistration || (await registerServiceWorkerForPush());
+    let reg = swRegistration || (await registerServiceWorkerForPush());
+    if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+      try { reg = await navigator.serviceWorker.ready; swRegistration = reg; } catch (e) {}
+    }
     if (!reg || !reg.pushManager) {
-      return { ok: true, warning: 'Browser permission granted. Service Worker active where HTTPS/localhost is used.' };
+      return { ok: false, errorCode: 'sw_unavailable', reason: 'Service Worker could not be activated for Web Push.' };
     }
 
-    const vapidKey = getConfiguredVapidPublicKey();
+    const vapidKey = await getConfiguredVapidPublicKeyAsync();
     if (!vapidKey) {
       return {
-        ok: true,
-        warning: 'Browser notifications enabled while open. Add your VAPID_PUBLIC_KEY in supabase-config.js and deploy the Edge Function for pushes when the browser is completely closed.'
+        ok: false,
+        errorCode: 'missing_vapid_key',
+        reason: 'VAPID public key not found. Deploy the send-scheduled-push Edge Function with VAPID_PUBLIC_KEY secret (or set VAPID_PUBLIC_KEY in supabase-config.js).'
       };
+    }
+
+    let appServerKeyBytes;
+    try {
+      appServerKeyBytes = urlBase64ToUint8Array(vapidKey);
+    } catch (keyErr) {
+      return { ok: false, errorCode: 'invalid_vapid_key', reason: 'Configured VAPID public key is invalid.' };
     }
 
     try {
       let sub = await reg.pushManager.getSubscription();
+      let oldEndpoint = null;
+
+      // Handle expired/mismatched applicationServerKey cleanly by replacing old subscription
+      if (sub && sub.options && sub.options.applicationServerKey) {
+        const existingKeyBytes = new Uint8Array(sub.options.applicationServerKey);
+        if (!uint8ArraysEqual(existingKeyBytes, appServerKeyBytes)) {
+          oldEndpoint = sub.endpoint;
+          await sub.unsubscribe();
+          sub = null;
+        }
+      }
+
       if (!sub) {
         sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapidKey),
+          applicationServerKey: appServerKeyBytes,
         });
       }
+
       const subJson = sub.toJSON ? sub.toJSON() : JSON.parse(JSON.stringify(sub));
-      if (supabaseClient && currentUserId && currentUserId !== 'anonymous') {
-        await supabaseClient
-          .from('push_subscriptions')
-          .upsert({
-            user_id: currentUserId,
-            endpoint: subJson.endpoint,
-            subscription: subJson,
-            timezone: getDetectedTimezone(),
-            enabled: true,
-            updated_at: getIsoTimestamp(),
-          }, { onConflict: 'user_id,endpoint' });
+      const saveRes = await savePushSubscriptionToSupabase(subJson, oldEndpoint);
+      if (!saveRes.ok) {
+        return {
+          ok: false,
+          errorCode: 'db_save_failed',
+          reason: `Push subscribed in browser, but failed saving to Supabase: ${saveRes.reason}`
+        };
       }
-      return { ok: true, subscribed: true };
+
+      lastPushSubscribeResult = { ok: true, subscribed: true };
+      return lastPushSubscribeResult;
     } catch (err) {
       console.warn('Web Push subscription error:', err);
-      return { ok: true, warning: 'Browser notification enabled; server Web Push subscription could not complete yet.' };
+      return {
+        ok: false,
+        errorCode: 'subscribe_failed',
+        reason: err && err.message ? err.message : 'Browser push subscription failed.'
+      };
     }
   }
 
   async function unsubscribeUserFromWebPush() {
     try {
       const reg = swRegistration || (navigator.serviceWorker ? await navigator.serviceWorker.getRegistration('./sw.js') : null);
+      let endpoint = null;
       if (reg && reg.pushManager) {
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
-          const endpoint = sub.endpoint;
+          endpoint = sub.endpoint;
           await sub.unsubscribe();
-          if (supabaseClient && currentUserId && currentUserId !== 'anonymous' && endpoint) {
-            await supabaseClient.from('push_subscriptions').delete().eq('endpoint', endpoint).eq('user_id', currentUserId);
-          }
+        }
+      }
+      if (supabaseClient && currentUserId && currentUserId !== 'anonymous') {
+        if (endpoint) {
+          await supabaseClient.from('push_subscriptions').delete().eq('endpoint', endpoint).eq('user_id', currentUserId);
+        } else {
+          await supabaseClient.from('push_subscriptions').update({ enabled: false, updated_at: getIsoTimestamp() }).eq('user_id', currentUserId);
         }
       }
     } catch (e) {
@@ -9368,19 +9524,148 @@
     }
   }
 
+  async function reconcilePushSubscriptionOnLoad() {
+    if (!currentUserId || currentUserId === 'anonymous') return;
+    const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+
+    if (perm === 'denied' && reminderSettings.pushEnabled) {
+      reminderSettings.pushEnabled = false;
+      saveReminderSettingsToLocalStorage();
+      updateReminderSettingsUI();
+      return;
+    }
+
+    if (reminderSettings.pushEnabled && perm === 'granted') {
+      const reg = swRegistration || (await registerServiceWorkerForPush());
+      if (reg && reg.pushManager) {
+        try {
+          const existing = await reg.pushManager.getSubscription();
+          if (existing) {
+            const subJson = existing.toJSON ? existing.toJSON() : JSON.parse(JSON.stringify(existing));
+            await savePushSubscriptionToSupabase(subJson);
+          } else {
+            const res = await subscribeUserToWebPush();
+            if (!res.ok) {
+              setPushFeedbackMessage(res.reason || 'Could not renew push subscription.', true);
+            }
+          }
+        } catch (e) {
+          console.warn('Reconcile push subscription warning:', e);
+        }
+      }
+    }
+    updateReminderSettingsUI();
+  }
+
+  async function sendTestPushNotification() {
+    setPushFeedbackMessage('');
+    if (!supabaseClient || !currentUserId || currentUserId === 'anonymous') {
+      setPushFeedbackMessage('Please sign in to test server push notifications.', true);
+      return;
+    }
+
+    if (!reminderSettings.pushEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+      const res = await subscribeUserToWebPush();
+      if (!res.ok) {
+        setPushFeedbackMessage(res.reason || 'Enable Push Notifications first.', true);
+        return;
+      }
+      reminderSettings.pushEnabled = true;
+      await syncReminderSettingsToSupabase();
+      updateReminderSettingsUI();
+    }
+
+    try {
+      const { data: sessData } = await supabaseClient.auth.getSession();
+      const accessToken = sessData && sessData.session ? sessData.session.access_token : '';
+      if (!accessToken) {
+        setPushFeedbackMessage('Session expired. Please reload and try again.', true);
+        return;
+      }
+
+      const fnUrl = `${SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/send-scheduled-push`;
+      const resp = await fetch(fnUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ mode: 'test' }),
+      });
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok || !json.ok) {
+        setPushFeedbackMessage(
+          json.error || `Server test push returned status ${resp.status}. Verify Edge Function deployment & secrets.`,
+          true
+        );
+        return;
+      }
+      setPushFeedbackMessage('Test push notification sent! Check your browser/OS notifications.', false);
+    } catch (err) {
+      setPushFeedbackMessage('Could not reach push server. Make sure send-scheduled-push Edge Function is deployed.', true);
+    }
+  }
+
+  async function handlePushToggleChange(wantOn) {
+    if (wantOn) {
+      const res = await subscribeUserToWebPush();
+      if (!res.ok) {
+        reminderSettings.pushEnabled = false;
+        updateReminderSettingsUI();
+        setPushFeedbackMessage(res.reason || 'Could not enable push notifications.', true);
+        await syncReminderSettingsToSupabase();
+        return;
+      }
+      reminderSettings.pushEnabled = true;
+      setPushFeedbackMessage('Push notifications enabled for your account!', false);
+    } else {
+      reminderSettings.pushEnabled = false;
+      await unsubscribeUserFromWebPush();
+      setPushFeedbackMessage('Push notifications disabled.', false);
+    }
+    updateReminderSettingsUI();
+    await syncReminderSettingsToSupabase();
+  }
+
   function updateReminderSettingsUI() {
+    const isPushOn = Boolean(reminderSettings.pushEnabled);
     if (settingVoiceToggle) settingVoiceToggle.checked = Boolean(reminderSettings.voiceEnabled);
-    if (settingPushToggle) settingPushToggle.checked = Boolean(reminderSettings.pushEnabled);
+    if (settingPushToggle) settingPushToggle.checked = isPushOn;
+    if (homePushToggle) homePushToggle.checked = isPushOn;
     if (settingDefaultLang) settingDefaultLang.value = reminderSettings.defaultLang === 'ta' ? 'ta' : 'en';
     if (settingTimezoneInfo) settingTimezoneInfo.textContent = getDetectedTimezone();
 
     const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+    const vapidKey = getConfiguredVapidPublicKey();
+
+    if (homePushStatusText) {
+      if (perm === 'denied') {
+        homePushStatusText.textContent = 'Blocked in browser settings · Allow notifications to receive reminders';
+        homePushStatusText.style.color = '#dc2626';
+      } else if (perm === 'unsupported') {
+        homePushStatusText.textContent = 'Web Push not supported in this browser';
+        homePushStatusText.style.color = '#d97706';
+      } else if (isPushOn && perm === 'granted') {
+        homePushStatusText.textContent = 'Enabled · Alerts arrive even when tab is closed (when browser supports push)';
+        homePushStatusText.style.color = '#16a34a';
+      } else {
+        homePushStatusText.textContent = 'Disabled · Turn ON to receive task reminders even when tab is closed';
+        homePushStatusText.style.color = '';
+      }
+    }
+    if (homePushBlockedHelp) {
+      homePushBlockedHelp.style.display = perm === 'denied' ? 'block' : 'none';
+    }
+    if (homePushTestBtn) {
+      homePushTestBtn.style.display = isPushOn && perm === 'granted' ? 'inline-flex' : 'none';
+    }
+
     if (settingPermissionStatus) {
       if (perm === 'granted') {
-        const vapidKey = getConfiguredVapidPublicKey();
-        settingPermissionStatus.textContent = vapidKey
-          ? 'Allowed (Web Push Subscription Ready)'
-          : 'Allowed (Set VAPID Public Key in supabase-config.js for closed-browser push)';
+        settingPermissionStatus.textContent = isPushOn
+          ? 'Allowed & Subscribed (Push Notifications Active)'
+          : (vapidKey ? 'Allowed (Toggle ON to subscribe this browser)' : 'Allowed (Toggle ON to connect Web Push)');
         settingPermissionStatus.style.color = '#16a34a';
       } else if (perm === 'denied') {
         settingPermissionStatus.textContent = 'Blocked in Browser Settings';
@@ -10307,24 +10592,24 @@
   }
   if (settingPushToggle) {
     settingPushToggle.addEventListener('change', async () => {
-      const wantOn = Boolean(settingPushToggle.checked);
-      if (wantOn) {
-        const res = await subscribeUserToWebPush();
-        if (!res.ok) {
-          settingPushToggle.checked = false;
-          reminderSettings.pushEnabled = false;
-          setPersonalReminderMessage('', '');
-          updateReminderSettingsUI();
-          await syncReminderSettingsToSupabase();
-          return;
-        }
-        reminderSettings.pushEnabled = true;
-      } else {
-        reminderSettings.pushEnabled = false;
-        await unsubscribeUserFromWebPush();
-      }
-      updateReminderSettingsUI();
-      await syncReminderSettingsToSupabase();
+      await handlePushToggleChange(Boolean(settingPushToggle.checked));
+    });
+  }
+  if (homePushToggle) {
+    homePushToggle.addEventListener('change', async () => {
+      await handlePushToggleChange(Boolean(homePushToggle.checked));
+    });
+  }
+  if (homePushTestBtn) {
+    homePushTestBtn.addEventListener('click', sendTestPushNotification);
+  }
+  if (settingTestPushBtn) {
+    settingTestPushBtn.addEventListener('click', sendTestPushNotification);
+  }
+  if (homePushOpenSettingsBtn) {
+    homePushOpenSettingsBtn.addEventListener('click', () => {
+      unlockVoiceAudio(false);
+      openVoiceRemindersDialog('settings');
     });
   }
   if (settingDefaultLang) {
@@ -11075,13 +11360,15 @@
       // Load user's saved plans BEFORE revealing view
       await loadPlans();
       await loadPersonalRemindersAndSettings();
+      updateReminderSettingsUI();
 
       document.documentElement.classList.add('auth-ready');
 
       // A signed-in user who opens the site lands on Home (My Work Board)
       selectedDateKey = getLocalDateKey(todayDate);
       startLiveTimers();
-      registerServiceWorkerForPush();
+      await registerServiceWorkerForPush();
+      await reconcilePushSubscriptionOnLoad();
       startReminderAndOverrunTimers();
       switchView('home');
       await renderHomeView();
