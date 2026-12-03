@@ -573,7 +573,7 @@
   // Reset/Empty inputs on load to prevent browser pre-filling remembered credentials
   function resetLoginFormInputs() {
     if (authForm) {
-      try { authForm.reset(); } catch (e) {}
+      try { authForm.reset(); } catch (e) { }
     }
     if (emailInput && currentMode !== 'reset') emailInput.value = '';
     if (passwordInput) passwordInput.value = '';
