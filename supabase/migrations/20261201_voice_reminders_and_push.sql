@@ -69,3 +69,21 @@ create policy "Users manage own push subscriptions"
   for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+-- 4. Server-Side Deduplication Log for Scheduled Task Push Notifications
+create table if not exists public.sent_push_notifications (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  notification_key text not null,
+  sent_at timestamptz not null default now(),
+  primary key (user_id, notification_key)
+);
+
+create index if not exists idx_sent_push_sent_at
+  on public.sent_push_notifications (sent_at);
+
+alter table public.sent_push_notifications enable row level security;
+
+create policy "Users read own sent push log"
+  on public.sent_push_notifications
+  for select
+  using (auth.uid() = user_id);

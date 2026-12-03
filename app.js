@@ -118,7 +118,7 @@
   };
 
   // Top Bar Navigation Elements
-  const btnTopMyWorkBoard = document.getElementById('btn-top-my-work-board');
+  const btnTopDaySchedule = document.getElementById('btn-top-day-schedule');
 
   // My Week Review Elements
   const btnActivityWeekReview = document.getElementById('btn-activity-week-review');
@@ -135,6 +135,10 @@
   const upcomingDateSummaryContent = document.getElementById('upcoming-date-summary-content');
 
   // Home Page Elements
+  const btnDayScheduleCta = document.getElementById('btn-day-schedule-cta');
+  const btnDayScheduleCtaLabel = document.getElementById('btn-day-schedule-cta-label');
+  const btnDayScheduleCtaIcon = document.getElementById('btn-day-schedule-cta-icon');
+  const homeProverbIcon = document.getElementById('home-proverb-icon');
   const homeDailyProverb = document.getElementById('home-daily-proverb');
   const homeDailyEmoji = document.getElementById('home-daily-emoji');
   const btnActivityPrev = document.getElementById('btn-activity-prev');
@@ -653,64 +657,70 @@
     }
   }
 
+  const activeDaySyncPromises = {};
+
   async function syncDayToSupabase(dateKey, throwOnError = false) {
     if (!supabaseClient || !currentUserId || currentUserId === "anonymous") return;
     const dayData = state.days[dateKey];
-    try {
-      if (!dayData || !Array.isArray(dayData.slots) || dayData.slots.length === 0) {
-        // Deleted or empty: delete row in database
-        const { error: delError } = await supabaseClient
-          .from('planner_days')
-          .delete()
-          .eq('user_id', currentUserId)
-          .eq('day', dateKey);
-        if (delError) {
-          if (throwOnError) throw delError;
-          console.warn("Supabase syncDay delete error:", delError);
-        }
-      } else {
-        // Upsert row
-        const serializedSlots = (dayData.slots || []).map((s, idx) => {
-          const item = {
-            id: s.id || `slot-${idx + 1}`,
-            start: typeof s.start === "number" ? s.start : null,
-            end: typeof s.end === "number" ? s.end : null,
-            text: typeof s.taskText === "string" ? s.taskText : (s.text || ""),
-            taskText: typeof s.taskText === "string" ? s.taskText : (s.text || ""),
-            status: s.status || "NONE",
-            markedAt: s.markedAt || null,
-          };
-          if (s.isMeeting) item.isMeeting = true;
-          if (s.activityType) item.activityType = s.activityType;
-          if (s.clientName) item.clientName = s.clientName;
-          if (s.details) item.details = s.details;
-          if (s.reminderMessage) item.reminderMessage = s.reminderMessage;
-          if (s.reminderLang) item.reminderLang = s.reminderLang;
-          if (s.startedAt) item.startedAt = s.startedAt;
-          if (s.alarmEnabled === true) item.alarmEnabled = true;
-          return item;
-        });
+    const runSync = (async () => {
+      try {
+        if (!dayData || !Array.isArray(dayData.slots) || dayData.slots.length === 0) {
+          // Deleted or empty: delete row in database
+          const { error: delError } = await supabaseClient
+            .from('planner_days')
+            .delete()
+            .eq('user_id', currentUserId)
+            .eq('day', dateKey);
+          if (delError) {
+            if (throwOnError) throw delError;
+            console.warn("Supabase syncDay delete error:", delError);
+          }
+        } else {
+          // Upsert row
+          const serializedSlots = (dayData.slots || []).map((s, idx) => {
+            const item = {
+              id: s.id || `slot-${idx + 1}`,
+              start: typeof s.start === "number" ? s.start : null,
+              end: typeof s.end === "number" ? s.end : null,
+              text: typeof s.taskText === "string" ? s.taskText : (s.text || ""),
+              taskText: typeof s.taskText === "string" ? s.taskText : (s.text || ""),
+              status: s.status || "NONE",
+              markedAt: s.markedAt || null,
+            };
+            if (s.isMeeting) item.isMeeting = true;
+            if (s.activityType) item.activityType = s.activityType;
+            if (s.clientName) item.clientName = s.clientName;
+            if (s.details) item.details = s.details;
+            if (s.reminderMessage) item.reminderMessage = s.reminderMessage;
+            if (s.reminderLang) item.reminderLang = s.reminderLang;
+            if (s.startedAt) item.startedAt = s.startedAt;
+            if (s.alarmEnabled === true) item.alarmEnabled = true;
+            return item;
+          });
 
-        const { error: upsertError } = await supabaseClient
-          .from('planner_days')
-          .upsert({
-            user_id: currentUserId,
-            day: dateKey,
-            start_min: dayData.startMinutes,
-            end_min: dayData.endMinutes,
-            slots: serializedSlots,
-            saved_at: dayData.savedAt || null,
-          }, { onConflict: 'user_id,day' });
+          const { error: upsertError } = await supabaseClient
+            .from('planner_days')
+            .upsert({
+              user_id: currentUserId,
+              day: dateKey,
+              start_min: dayData.startMinutes,
+              end_min: dayData.endMinutes,
+              slots: serializedSlots,
+              saved_at: dayData.savedAt || null,
+            }, { onConflict: 'user_id,day' });
 
-        if (upsertError) {
-          if (throwOnError) throw upsertError;
-          console.warn("Supabase syncDay upsert error:", upsertError);
+          if (upsertError) {
+            if (throwOnError) throw upsertError;
+            console.warn("Supabase syncDay upsert error:", upsertError);
+          }
         }
+      } catch (err) {
+        if (throwOnError) throw err;
+        console.warn("Supabase syncDay error:", err);
       }
-    } catch (err) {
-      if (throwOnError) throw err;
-      console.warn("Supabase syncDay error:", err);
-    }
+    })();
+    activeDaySyncPromises[dateKey] = runSync.catch(() => {});
+    return runSync;
   }
 
 
@@ -903,9 +913,14 @@
       syncDayToSupabase(dateToSync);
     }
     const todayStr = getLocalDateKey(todayDate);
-    if (dateToSync === todayStr && views.home && views.home.classList.contains('active')) {
-      cachedTodaySlots = getTodayWorkProgressSlots();
-      renderTodayWorkProgressInPlace();
+    if (dateToSync === todayStr) {
+      if (typeof syncTodayDayScheduleButtonFromState === 'function') {
+        syncTodayDayScheduleButtonFromState();
+      }
+      if (views.home && views.home.classList.contains('active')) {
+        cachedTodaySlots = getTodayWorkProgressSlots();
+        renderTodayWorkProgressInPlace();
+      }
     }
   }
 
@@ -1042,18 +1057,66 @@
 
   // --- HOME VIEW (MY WORK BOARD) LOGIC ---
   const PROVERBS = [
-    { text: "Well begun is half done.", emoji: "✨" },
-    { text: "A stitch in time saves nine.", emoji: "🧵" },
-    { text: "Slow and steady wins the race.", emoji: "🐢" },
-    { text: "Practice makes perfect.", emoji: "🎯" },
-    { text: "Rome was not built in a day.", emoji: "🏛️" },
-    { text: "Where there is a will, there is a way.", emoji: "💪" },
-    { text: "The early bird catches the worm.", emoji: "🌅" },
-    { text: "A journey of a thousand miles begins with a single step.", emoji: "🌸" },
-    { text: "Better late than never.", emoji: "⏰" },
-    { text: "Actions speak louder than words.", emoji: "🌟" },
-    { text: "Time and tide wait for no man.", emoji: "⏳" },
-    { text: "Many hands make light work.", emoji: "🤝" }
+    {
+      text: "Well begun is half done.",
+      emoji: "✨",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"></path></svg>',
+    },
+    {
+      text: "A stitch in time saves nine.",
+      emoji: "🧵",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 14"></polyline></svg>',
+    },
+    {
+      text: "Slow and steady wins the race.",
+      emoji: "🐢",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>',
+    },
+    {
+      text: "Practice makes perfect.",
+      emoji: "🎯",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1.5"></circle></svg>',
+    },
+    {
+      text: "Rome was not built in a day.",
+      emoji: "🏛️",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 12 12 17 22 12"></polyline><polyline points="2 17 12 22 22 17"></polyline></svg>',
+    },
+    {
+      text: "Where there is a will, there is a way.",
+      emoji: "💪",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21l4-10 4 10"></path><path d="M4 17l4-8 4 6 4-9 4 11"></path></svg>',
+    },
+    {
+      text: "The early bird catches the worm.",
+      emoji: "🌅",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"></path><path d="M4.93 10.93l1.41 1.41"></path><path d="M2 18h20"></path><path d="M17.66 12.34l1.41-1.41"></path><path d="M7 18a5 5 0 0 1 10 0"></path></svg>',
+    },
+    {
+      text: "A journey of a thousand miles begins with a single step.",
+      emoji: "🌸",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2"></circle><circle cx="18" cy="5" r="2"></circle><path d="M8 19h5a4 4 0 0 0 0-8h-2a4 4 0 0 1 0-8h5"></path></svg>',
+    },
+    {
+      text: "Better late than never.",
+      emoji: "⏰",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>',
+    },
+    {
+      text: "Actions speak louder than words.",
+      emoji: "🌟",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>',
+    },
+    {
+      text: "Time and tide wait for no man.",
+      emoji: "⏳",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"></path><path d="M5 2h14"></path><path d="M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22"></path><path d="M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"></path></svg>',
+    },
+    {
+      text: "Many hands make light work.",
+      emoji: "🤝",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>',
+    }
   ];
 
   let currentActivityTab = null; // 'previous' | 'today' | 'upcoming' | null
@@ -1108,6 +1171,7 @@
     if (typeof item === 'object') {
       homeDailyProverb.textContent = item.text;
       if (homeDailyEmoji) homeDailyEmoji.textContent = item.emoji;
+      if (homeProverbIcon && item.iconSvg) homeProverbIcon.innerHTML = item.iconSvg;
     } else {
       homeDailyProverb.textContent = item;
     }
@@ -2429,6 +2493,7 @@
 
       cachedTodaySlots = getTodayWorkProgressSlots();
       renderTodayWorkProgressInPlace();
+      syncTodayDayScheduleButtonFromState();
     } catch (err) {
       console.warn('Failed to load today work progress:', err);
       homeTodayProgressContent.innerHTML = '';
@@ -2747,12 +2812,131 @@
     }
   });
 
+  function hasTodaySavedSlots(dayDataOverride = null) {
+    const todayStr = getLocalDateKey(todayDate);
+    const dayData = dayDataOverride || state.days[todayStr];
+    if (!dayData || !Array.isArray(dayData.slots) || dayData.slots.length === 0) return false;
+    return dayData.slots.some((s) => {
+      if (!s) return false;
+      const hasValidEnd = typeof s.end === 'number' && !isNaN(s.end);
+      const text = (typeof s.taskText === 'string' ? s.taskText : (s.text || '')).trim();
+      return hasValidEnd && text.length > 0;
+    });
+  }
+
+  function syncTodayDayScheduleButtonFromState() {
+    const hasSaved = hasTodaySavedSlots();
+    const labelText = hasSaved ? 'View My Day' : 'Create Day Schedule';
+    if (btnTopDaySchedule) {
+      btnTopDaySchedule.textContent = labelText;
+      btnTopDaySchedule.setAttribute('aria-label', labelText);
+      btnTopDaySchedule.setAttribute('title', hasSaved ? 'View My Day on My Work Board' : 'Create Day Schedule');
+      btnTopDaySchedule.dataset.mode = hasSaved ? 'view' : 'create';
+      if (views.home && views.home.classList.contains('active')) {
+        btnTopDaySchedule.style.display = 'none';
+      }
+    }
+    if (btnDayScheduleCtaLabel) {
+      btnDayScheduleCtaLabel.textContent = labelText;
+    }
+    if (btnDayScheduleCtaIcon) {
+      btnDayScheduleCtaIcon.innerHTML = hasSaved
+        ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>'
+        : '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line>';
+    }
+    if (btnDayScheduleCta) {
+      btnDayScheduleCta.setAttribute('aria-label', labelText);
+      btnDayScheduleCta.dataset.mode = hasSaved ? 'view' : 'create';
+    }
+    return hasSaved;
+  }
+
+  async function refreshDayScheduleButtonFromSource() {
+    const todayStr = getLocalDateKey(todayDate);
+    loadFromLocalStorage();
+    syncTodayDayScheduleButtonFromState();
+
+    if (supabaseClient && currentUserId && currentUserId !== 'anonymous') {
+      if (activeDaySyncPromises[todayStr]) {
+        try {
+          await activeDaySyncPromises[todayStr];
+        } catch (e) {}
+      }
+      try {
+        const { data, error } = await supabaseClient
+          .from('planner_days')
+          .select('day, start_min, end_min, slots, saved_at')
+          .eq('user_id', currentUserId)
+          .eq('day', todayStr)
+          .maybeSingle();
+
+        if (!error) {
+          if (!data) {
+            if (state.days[todayStr] && !hasTodaySavedSlots(state.days[todayStr])) {
+              // Draft only
+            } else if (state.days[todayStr]) {
+              delete state.days[todayStr];
+              saveToLocalStorage();
+            }
+          } else {
+            const dbStartMin = typeof data.start_min === 'number' ? data.start_min : MIN_WORK_TIME;
+            const dbSlots = sanitizeSlots(data.slots || [], dbStartMin);
+            if (!hasTodaySavedSlots({ slots: dbSlots })) {
+              state.days[todayStr] = {
+                startMinutes: dbStartMin,
+                endMinutes: typeof data.end_min === 'number' ? data.end_min : MAX_WORK_TIME,
+                slots: dbSlots,
+                savedAt: typeof data.saved_at === 'string' ? data.saved_at : null,
+              };
+              saveToLocalStorage();
+            } else {
+              mergeDayData(todayStr, data.start_min, data.end_min, data.slots, data.saved_at);
+              saveToLocalStorage();
+            }
+          }
+          cachedTodaySlots = getTodayWorkProgressSlots();
+          if (views.home && views.home.classList.contains('active')) {
+            renderTodayWorkProgressInPlace();
+            updateHomeUnfinishedBanner();
+          }
+        }
+      } catch (err) {
+        console.warn('Could not refresh today schedule state from Supabase:', err);
+      }
+    }
+    return syncTodayDayScheduleButtonFromState();
+  }
+
+  if (btnDayScheduleCta) {
+    btnDayScheduleCta.addEventListener('click', async () => {
+      const todayStr = getLocalDateKey(todayDate);
+      const hasSaved = await refreshDayScheduleButtonFromSource();
+      if (hasSaved) {
+        switchView('home');
+        await loadAndRenderTodayWorkProgress();
+        updateHomeUnfinishedBanner();
+        if (homeTodayProgressCard && typeof homeTodayProgressCard.scrollIntoView === 'function') {
+          homeTodayProgressCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      } else {
+        selectedDateKey = todayStr;
+        updateDateButtonsState();
+        initSettingsView();
+        switchView('settings');
+        if (startInput) startInput.focus();
+      }
+    });
+  }
+
   async function renderHomeView() {
     updateHomeProverb();
+    syncTodayDayScheduleButtonFromState();
     checkInAppReminders();
 
-    // Load today's progress every time Home opens
+    // Load today's progress & reconcile button state every time Home opens
+    await refreshDayScheduleButtonFromSource();
     await loadAndRenderTodayWorkProgress();
+    syncTodayDayScheduleButtonFromState();
     updateHomeUnfinishedBanner();
   }
 
@@ -2798,17 +2982,39 @@
     await renderHomeView();
   }
 
-  if (btnTopMyWorkBoard) {
-    btnTopMyWorkBoard.addEventListener('click', handleGoToHome);
+  async function handleTopDayScheduleClick(e) {
+    if (e && typeof e.preventDefault === 'function') {
+      e.preventDefault();
+    }
+    const todayStr = getLocalDateKey(todayDate);
+    flushPendingDebouncedSave();
+    const hasSaved = await refreshDayScheduleButtonFromSource();
+    if (hasSaved) {
+      await proceedGoToHome();
+    } else {
+      currentActivityTab = 'today';
+      updateActivityNavButtonsState('today');
+      const dayData = getCurrentDayData();
+      if (dayData && Array.isArray(dayData.slots) && typeof currentSlotIndex === "number" && dayData.slots[currentSlotIndex]) {
+        if (isSlotEmpty(dayData.slots[currentSlotIndex])) {
+          dayData.slots.splice(currentSlotIndex, 1);
+          if (dayData.slots.length === 0) {
+            delete state.days[selectedDateKey];
+          }
+          saveStorage(selectedDateKey);
+        }
+      }
+      selectedDateKey = todayStr;
+      updateDateButtonsState();
+      initSettingsView();
+      switchView('settings');
+      if (startInput) startInput.focus();
+    }
   }
 
-  // Also bind via document-level delegation to guarantee any button with id="btn-top-my-work-board" or class="btn-top-board" triggers handleGoToHome
-  document.addEventListener('click', (e) => {
-    const target = e.target && e.target.closest ? (e.target.closest('#btn-top-my-work-board') || e.target.closest('.btn-top-board')) : null;
-    if (target) {
-      handleGoToHome(e);
-    }
-  });
+  if (btnTopDaySchedule) {
+    btnTopDaySchedule.addEventListener('click', handleTopDayScheduleClick);
+  }
 
   if (prevSummaryNextBtn) {
     prevSummaryNextBtn.addEventListener('click', () => {
@@ -2936,9 +3142,12 @@
     });
 
     // Toggle visibility of top bar controls depending on screen
-    if (btnTopMyWorkBoard) {
-      // Show on all signed-in screens except Home
-      btnTopMyWorkBoard.style.display = viewName === 'home' ? 'none' : 'inline-flex';
+    if (typeof syncTodayDayScheduleButtonFromState === 'function') {
+      syncTodayDayScheduleButtonFromState();
+    }
+    if (btnTopDaySchedule) {
+      // Remove duplicate TOP button on My Work Board (Home); show on all other pages
+      btnTopDaySchedule.style.display = viewName === 'home' ? 'none' : 'inline-flex';
     }
     if (btnTopDailySummary) {
       // Hide Daily Work Summary button from all pages as requested
@@ -4515,6 +4724,9 @@
 
       // 1. Save to local storage under key including signed-in user id
       saveToLocalStorage();
+      if (typeof syncTodayDayScheduleButtonFromState === 'function') {
+        syncTodayDayScheduleButtonFromState();
+      }
 
       const serializedSlots = (dayData.slots || []).map((s, idx) => {
         const item = {
@@ -6730,8 +6942,10 @@
   }
 
   if (voiceTimeRetryBtn) {
-    closeVoiceTimeReviewDialog();
-    startVoiceRecognition(selectedVoiceLang);
+    voiceTimeRetryBtn.addEventListener('click', () => {
+      closeVoiceTimeReviewDialog();
+      startVoiceRecognition(selectedVoiceLang);
+    });
   }
 
   if (voiceTimeConfirmBtn) {
@@ -8172,6 +8386,9 @@
       const todayStr = getLocalDateKey(todayDate);
       if (dateKey === todayStr) {
         cachedTodaySlots = getTodayWorkProgressSlots();
+        if (typeof syncTodayDayScheduleButtonFromState === 'function') {
+          syncTodayDayScheduleButtonFromState();
+        }
         if (views.home && views.home.classList.contains('active')) {
           renderTodayWorkProgressInPlace();
           updateHomeUnfinishedBanner();
@@ -8564,9 +8781,19 @@
   const settingDefaultLang = document.getElementById('setting-default-lang');
   const settingPermissionStatus = document.getElementById('setting-permission-status');
   const settingTimezoneInfo = document.getElementById('setting-timezone-info');
+  const settingPushFeedback = document.getElementById('setting-push-feedback');
   const settingBlockedInstructions = document.getElementById('setting-blocked-instructions');
   const settingTestVoiceBtn = document.getElementById('setting-test-voice-btn');
+  const settingTestPushBtn = document.getElementById('setting-test-push-btn');
   const settingDoneBtn = document.getElementById('setting-done-btn');
+
+  // Home Push Notifications Card DOM Elements
+  const homePushToggle = document.getElementById('home-push-toggle');
+  const homePushStatusText = document.getElementById('home-push-status-text');
+  const homePushBlockedHelp = document.getElementById('home-push-blocked-help');
+  const homePushFeedback = document.getElementById('home-push-feedback');
+  const homePushTestBtn = document.getElementById('home-push-test-btn');
+  const homePushOpenSettingsBtn = document.getElementById('home-push-open-settings-btn');
 
   // --- Reminder Engine State & User-Scoped Storage Helpers ---
   function getDetectedTimezone() {
@@ -9254,6 +9481,9 @@
   }
 
   // --- Service Worker & Web Push Subscription ---
+  let cachedRemoteVapidPublicKey = '';
+  let lastPushSubscribeResult = null;
+
   function urlBase64ToUint8Array(base64String) {
     const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
     const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -9265,12 +9495,100 @@
     return outputArray;
   }
 
+  function uint8ArraysEqual(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
   function getConfiguredVapidPublicKey() {
     if (typeof VAPID_PUBLIC_KEY !== 'undefined' && VAPID_PUBLIC_KEY) return String(VAPID_PUBLIC_KEY).trim();
     if (typeof window !== 'undefined' && window.DAILY_PLANNER_VAPID_PUBLIC_KEY) {
       return String(window.DAILY_PLANNER_VAPID_PUBLIC_KEY).trim();
     }
+    return cachedRemoteVapidPublicKey || '';
+  }
+
+  async function getConfiguredVapidPublicKeyAsync() {
+    const localKey = getConfiguredVapidPublicKey();
+    if (localKey) return localKey;
+
+    if (typeof SUPABASE_URL === 'undefined' || !SUPABASE_URL || areKeysPlaceholder()) return '';
+    try {
+      const endpointUrl = `${SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/send-scheduled-push?action=vapid-public-key`;
+      const headers = {};
+      if (typeof SUPABASE_ANON_KEY !== 'undefined' && SUPABASE_ANON_KEY) {
+        headers.apikey = SUPABASE_ANON_KEY;
+      }
+      // Prefer authenticated user's JWT over publishable key so JWT gateway checks pass cleanly too
+      if (supabaseClient && supabaseClient.auth && typeof supabaseClient.auth.getSession === 'function') {
+        try {
+          const { data: sessData } = await supabaseClient.auth.getSession();
+          const accessToken = sessData && sessData.session ? sessData.session.access_token : '';
+          if (accessToken) {
+            headers.Authorization = `Bearer ${accessToken}`;
+          }
+        } catch (e) {}
+      }
+      const resp = await fetch(endpointUrl, { method: 'GET', headers });
+      if (!resp.ok) return '';
+      const json = await resp.json();
+      if (json && typeof json.publicKey === 'string' && json.publicKey.trim()) {
+        cachedRemoteVapidPublicKey = json.publicKey.trim();
+        return cachedRemoteVapidPublicKey;
+      }
+    } catch (e) {
+      console.warn('Could not fetch VAPID public key from Edge Function:', e);
+    }
     return '';
+  }
+
+  function setPushFeedbackMessage(msg, isError = false) {
+    [homePushFeedback, settingPushFeedback].forEach((el) => {
+      if (!el) return;
+      if (!msg) {
+        el.textContent = '';
+        el.style.display = 'none';
+        el.style.color = '';
+        return;
+      }
+      el.textContent = msg;
+      el.style.display = 'block';
+      el.style.color = isError ? '#dc2626' : '#16a34a';
+    });
+  }
+
+  async function savePushSubscriptionToSupabase(subJson, oldEndpointToDelete = null) {
+    if (!supabaseClient || !currentUserId || currentUserId === 'anonymous' || !subJson || !subJson.endpoint) {
+      return { ok: false, reason: 'User session unavailable.' };
+    }
+    if (oldEndpointToDelete && oldEndpointToDelete !== subJson.endpoint) {
+      try {
+        await supabaseClient
+          .from('push_subscriptions')
+          .delete()
+          .eq('user_id', currentUserId)
+          .eq('endpoint', oldEndpointToDelete);
+      } catch (e) {}
+    }
+
+    const { error: upsertErr } = await supabaseClient
+      .from('push_subscriptions')
+      .upsert({
+        user_id: currentUserId,
+        endpoint: subJson.endpoint,
+        subscription: subJson,
+        timezone: getDetectedTimezone(),
+        enabled: true,
+        updated_at: getIsoTimestamp(),
+      }, { onConflict: 'user_id,endpoint' });
+
+    if (upsertErr) {
+      return { ok: false, reason: upsertErr.message || 'Could not save push subscription to Supabase.' };
+    }
+    return { ok: true };
   }
 
   async function registerServiceWorkerForPush() {
@@ -9280,11 +9598,14 @@
     }
     try {
       swRegistration = await navigator.serviceWorker.register('./sw.js');
-      // Listen for notification action clicks from sw.js when tab opens or is active
-      navigator.serviceWorker.addEventListener('message', (event) => {
+      // Listen for notification clicks or subscription rotation from sw.js
+      navigator.serviceWorker.addEventListener('message', async (event) => {
         if (!event || !event.data) return;
         if (event.data.type === 'PUSH_NOTIFICATION_ACTION') {
           runReminderAndOverrunEngine();
+        } else if (event.data.type === 'PUSH_SUBSCRIPTION_CHANGED' && event.data.subscription) {
+          await savePushSubscriptionToSupabase(event.data.subscription, event.data.oldEndpoint || null);
+          updateReminderSettingsUI();
         }
       });
       return swRegistration;
@@ -9295,8 +9616,18 @@
   }
 
   async function subscribeUserToWebPush() {
+    setPushFeedbackMessage('');
     if (typeof Notification === 'undefined') {
-      return { ok: false, reason: 'Notifications are not supported in this browser.' };
+      return { ok: false, errorCode: 'unsupported', reason: 'Push notifications are not supported in this browser.' };
+    }
+
+    const isSecure = window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    if (!isSecure || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+      return {
+        ok: false,
+        errorCode: 'unsupported_env',
+        reason: 'Web Push requires HTTPS (or localhost) with Service Worker & PushManager support.'
+      };
     }
 
     let perm = Notification.permission;
@@ -9305,62 +9636,104 @@
     }
     updateReminderSettingsUI();
 
+    if (perm === 'denied') {
+      return {
+        ok: false,
+        errorCode: 'permission_denied',
+        reason: 'Notification permission is blocked in your browser. Please allow Notifications in Site Settings.'
+      };
+    }
     if (perm !== 'granted') {
-      return { ok: false, reason: 'Notification permission was denied or dismissed.' };
+      return {
+        ok: false,
+        errorCode: 'permission_dismissed',
+        reason: 'Notification permission prompt was dismissed. Please click Allow when prompted.'
+      };
     }
 
-    const reg = swRegistration || (await registerServiceWorkerForPush());
+    let reg = swRegistration || (await registerServiceWorkerForPush());
+    if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+      try { reg = await navigator.serviceWorker.ready; swRegistration = reg; } catch (e) {}
+    }
     if (!reg || !reg.pushManager) {
-      return { ok: true, warning: 'Browser permission granted. Service Worker active where HTTPS/localhost is used.' };
+      return { ok: false, errorCode: 'sw_unavailable', reason: 'Service Worker could not be activated for Web Push.' };
     }
 
-    const vapidKey = getConfiguredVapidPublicKey();
+    const vapidKey = await getConfiguredVapidPublicKeyAsync();
     if (!vapidKey) {
       return {
-        ok: true,
-        warning: 'Browser notifications enabled while open. Add your VAPID_PUBLIC_KEY in supabase-config.js and deploy the Edge Function for pushes when the browser is completely closed.'
+        ok: false,
+        errorCode: 'missing_vapid_key',
+        reason: 'VAPID public key not found. Deploy the send-scheduled-push Edge Function with VAPID_PUBLIC_KEY secret (or set VAPID_PUBLIC_KEY in supabase-config.js).'
       };
+    }
+
+    let appServerKeyBytes;
+    try {
+      appServerKeyBytes = urlBase64ToUint8Array(vapidKey);
+    } catch (keyErr) {
+      return { ok: false, errorCode: 'invalid_vapid_key', reason: 'Configured VAPID public key is invalid.' };
     }
 
     try {
       let sub = await reg.pushManager.getSubscription();
+      let oldEndpoint = null;
+
+      // Handle expired/mismatched applicationServerKey cleanly by replacing old subscription
+      if (sub && sub.options && sub.options.applicationServerKey) {
+        const existingKeyBytes = new Uint8Array(sub.options.applicationServerKey);
+        if (!uint8ArraysEqual(existingKeyBytes, appServerKeyBytes)) {
+          oldEndpoint = sub.endpoint;
+          await sub.unsubscribe();
+          sub = null;
+        }
+      }
+
       if (!sub) {
         sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapidKey),
+          applicationServerKey: appServerKeyBytes,
         });
       }
+
       const subJson = sub.toJSON ? sub.toJSON() : JSON.parse(JSON.stringify(sub));
-      if (supabaseClient && currentUserId && currentUserId !== 'anonymous') {
-        await supabaseClient
-          .from('push_subscriptions')
-          .upsert({
-            user_id: currentUserId,
-            endpoint: subJson.endpoint,
-            subscription: subJson,
-            timezone: getDetectedTimezone(),
-            enabled: true,
-            updated_at: getIsoTimestamp(),
-          }, { onConflict: 'user_id,endpoint' });
+      const saveRes = await savePushSubscriptionToSupabase(subJson, oldEndpoint);
+      if (!saveRes.ok) {
+        return {
+          ok: false,
+          errorCode: 'db_save_failed',
+          reason: `Push subscribed in browser, but failed saving to Supabase: ${saveRes.reason}`
+        };
       }
-      return { ok: true, subscribed: true };
+
+      lastPushSubscribeResult = { ok: true, subscribed: true };
+      return lastPushSubscribeResult;
     } catch (err) {
       console.warn('Web Push subscription error:', err);
-      return { ok: true, warning: 'Browser notification enabled; server Web Push subscription could not complete yet.' };
+      return {
+        ok: false,
+        errorCode: 'subscribe_failed',
+        reason: err && err.message ? err.message : 'Browser push subscription failed.'
+      };
     }
   }
 
   async function unsubscribeUserFromWebPush() {
     try {
       const reg = swRegistration || (navigator.serviceWorker ? await navigator.serviceWorker.getRegistration('./sw.js') : null);
+      let endpoint = null;
       if (reg && reg.pushManager) {
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
-          const endpoint = sub.endpoint;
+          endpoint = sub.endpoint;
           await sub.unsubscribe();
-          if (supabaseClient && currentUserId && currentUserId !== 'anonymous' && endpoint) {
-            await supabaseClient.from('push_subscriptions').delete().eq('endpoint', endpoint).eq('user_id', currentUserId);
-          }
+        }
+      }
+      if (supabaseClient && currentUserId && currentUserId !== 'anonymous') {
+        if (endpoint) {
+          await supabaseClient.from('push_subscriptions').delete().eq('endpoint', endpoint).eq('user_id', currentUserId);
+        } else {
+          await supabaseClient.from('push_subscriptions').update({ enabled: false, updated_at: getIsoTimestamp() }).eq('user_id', currentUserId);
         }
       }
     } catch (e) {
@@ -9368,19 +9741,148 @@
     }
   }
 
+  async function reconcilePushSubscriptionOnLoad() {
+    if (!currentUserId || currentUserId === 'anonymous') return;
+    const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+
+    if (perm === 'denied' && reminderSettings.pushEnabled) {
+      reminderSettings.pushEnabled = false;
+      saveReminderSettingsToLocalStorage();
+      updateReminderSettingsUI();
+      return;
+    }
+
+    if (reminderSettings.pushEnabled && perm === 'granted') {
+      const reg = swRegistration || (await registerServiceWorkerForPush());
+      if (reg && reg.pushManager) {
+        try {
+          const existing = await reg.pushManager.getSubscription();
+          if (existing) {
+            const subJson = existing.toJSON ? existing.toJSON() : JSON.parse(JSON.stringify(existing));
+            await savePushSubscriptionToSupabase(subJson);
+          } else {
+            const res = await subscribeUserToWebPush();
+            if (!res.ok) {
+              setPushFeedbackMessage(res.reason || 'Could not renew push subscription.', true);
+            }
+          }
+        } catch (e) {
+          console.warn('Reconcile push subscription warning:', e);
+        }
+      }
+    }
+    updateReminderSettingsUI();
+  }
+
+  async function sendTestPushNotification() {
+    setPushFeedbackMessage('');
+    if (!supabaseClient || !currentUserId || currentUserId === 'anonymous') {
+      setPushFeedbackMessage('Please sign in to test server push notifications.', true);
+      return;
+    }
+
+    if (!reminderSettings.pushEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+      const res = await subscribeUserToWebPush();
+      if (!res.ok) {
+        setPushFeedbackMessage(res.reason || 'Enable Push Notifications first.', true);
+        return;
+      }
+      reminderSettings.pushEnabled = true;
+      await syncReminderSettingsToSupabase();
+      updateReminderSettingsUI();
+    }
+
+    try {
+      const { data: sessData } = await supabaseClient.auth.getSession();
+      const accessToken = sessData && sessData.session ? sessData.session.access_token : '';
+      if (!accessToken) {
+        setPushFeedbackMessage('Session expired. Please reload and try again.', true);
+        return;
+      }
+
+      const fnUrl = `${SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/send-scheduled-push`;
+      const resp = await fetch(fnUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ mode: 'test' }),
+      });
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok || !json.ok) {
+        setPushFeedbackMessage(
+          json.error || `Server test push returned status ${resp.status}. Verify Edge Function deployment & secrets.`,
+          true
+        );
+        return;
+      }
+      setPushFeedbackMessage('Test push notification sent! Check your browser/OS notifications.', false);
+    } catch (err) {
+      setPushFeedbackMessage('Could not reach push server. Make sure send-scheduled-push Edge Function is deployed.', true);
+    }
+  }
+
+  async function handlePushToggleChange(wantOn) {
+    if (wantOn) {
+      const res = await subscribeUserToWebPush();
+      if (!res.ok) {
+        reminderSettings.pushEnabled = false;
+        updateReminderSettingsUI();
+        setPushFeedbackMessage(res.reason || 'Could not enable push notifications.', true);
+        await syncReminderSettingsToSupabase();
+        return;
+      }
+      reminderSettings.pushEnabled = true;
+      setPushFeedbackMessage('Push notifications enabled for your account!', false);
+    } else {
+      reminderSettings.pushEnabled = false;
+      await unsubscribeUserFromWebPush();
+      setPushFeedbackMessage('Push notifications disabled.', false);
+    }
+    updateReminderSettingsUI();
+    await syncReminderSettingsToSupabase();
+  }
+
   function updateReminderSettingsUI() {
+    const isPushOn = Boolean(reminderSettings.pushEnabled);
     if (settingVoiceToggle) settingVoiceToggle.checked = Boolean(reminderSettings.voiceEnabled);
-    if (settingPushToggle) settingPushToggle.checked = Boolean(reminderSettings.pushEnabled);
+    if (settingPushToggle) settingPushToggle.checked = isPushOn;
+    if (homePushToggle) homePushToggle.checked = isPushOn;
     if (settingDefaultLang) settingDefaultLang.value = reminderSettings.defaultLang === 'ta' ? 'ta' : 'en';
     if (settingTimezoneInfo) settingTimezoneInfo.textContent = getDetectedTimezone();
 
     const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+    const vapidKey = getConfiguredVapidPublicKey();
+
+    if (homePushStatusText) {
+      if (perm === 'denied') {
+        homePushStatusText.textContent = 'Blocked in browser settings · Allow notifications to receive reminders';
+        homePushStatusText.style.color = '#dc2626';
+      } else if (perm === 'unsupported') {
+        homePushStatusText.textContent = 'Web Push not supported in this browser';
+        homePushStatusText.style.color = '#d97706';
+      } else if (isPushOn && perm === 'granted') {
+        homePushStatusText.textContent = 'Enabled · Alerts arrive even when tab is closed (when browser supports push)';
+        homePushStatusText.style.color = '#16a34a';
+      } else {
+        homePushStatusText.textContent = 'Disabled · Turn ON to receive task reminders even when tab is closed';
+        homePushStatusText.style.color = '';
+      }
+    }
+    if (homePushBlockedHelp) {
+      homePushBlockedHelp.style.display = perm === 'denied' ? 'block' : 'none';
+    }
+    if (homePushTestBtn) {
+      homePushTestBtn.style.display = isPushOn && perm === 'granted' ? 'inline-flex' : 'none';
+    }
+
     if (settingPermissionStatus) {
       if (perm === 'granted') {
-        const vapidKey = getConfiguredVapidPublicKey();
-        settingPermissionStatus.textContent = vapidKey
-          ? 'Allowed (Web Push Subscription Ready)'
-          : 'Allowed (Set VAPID Public Key in supabase-config.js for closed-browser push)';
+        settingPermissionStatus.textContent = isPushOn
+          ? 'Allowed & Subscribed (Push Notifications Active)'
+          : (vapidKey ? 'Allowed (Toggle ON to subscribe this browser)' : 'Allowed (Toggle ON to connect Web Push)');
         settingPermissionStatus.style.color = '#16a34a';
       } else if (perm === 'denied') {
         settingPermissionStatus.textContent = 'Blocked in Browser Settings';
@@ -9403,6 +9905,9 @@
     saveToLocalStorage();
     if (dateKey === getLocalDateKey(todayDate)) {
       cachedTodaySlots = getTodayWorkProgressSlots();
+      if (typeof syncTodayDayScheduleButtonFromState === 'function') {
+        syncTodayDayScheduleButtonFromState();
+      }
       if (views.home && views.home.classList.contains('active')) {
         renderTodayWorkProgressInPlace();
         updateHomeUnfinishedBanner();
@@ -10307,24 +10812,24 @@
   }
   if (settingPushToggle) {
     settingPushToggle.addEventListener('change', async () => {
-      const wantOn = Boolean(settingPushToggle.checked);
-      if (wantOn) {
-        const res = await subscribeUserToWebPush();
-        if (!res.ok) {
-          settingPushToggle.checked = false;
-          reminderSettings.pushEnabled = false;
-          setPersonalReminderMessage('', '');
-          updateReminderSettingsUI();
-          await syncReminderSettingsToSupabase();
-          return;
-        }
-        reminderSettings.pushEnabled = true;
-      } else {
-        reminderSettings.pushEnabled = false;
-        await unsubscribeUserFromWebPush();
-      }
-      updateReminderSettingsUI();
-      await syncReminderSettingsToSupabase();
+      await handlePushToggleChange(Boolean(settingPushToggle.checked));
+    });
+  }
+  if (homePushToggle) {
+    homePushToggle.addEventListener('change', async () => {
+      await handlePushToggleChange(Boolean(homePushToggle.checked));
+    });
+  }
+  if (homePushTestBtn) {
+    homePushTestBtn.addEventListener('click', sendTestPushNotification);
+  }
+  if (settingTestPushBtn) {
+    settingTestPushBtn.addEventListener('click', sendTestPushNotification);
+  }
+  if (homePushOpenSettingsBtn) {
+    homePushOpenSettingsBtn.addEventListener('click', () => {
+      unlockVoiceAudio(false);
+      openVoiceRemindersDialog('settings');
     });
   }
   if (settingDefaultLang) {
@@ -11074,14 +11579,17 @@
 
       // Load user's saved plans BEFORE revealing view
       await loadPlans();
+      syncTodayDayScheduleButtonFromState();
       await loadPersonalRemindersAndSettings();
+      updateReminderSettingsUI();
 
       document.documentElement.classList.add('auth-ready');
 
       // A signed-in user who opens the site lands on Home (My Work Board)
       selectedDateKey = getLocalDateKey(todayDate);
       startLiveTimers();
-      registerServiceWorkerForPush();
+      await registerServiceWorkerForPush();
+      await reconcilePushSubscriptionOnLoad();
       startReminderAndOverrunTimers();
       switchView('home');
       await renderHomeView();
