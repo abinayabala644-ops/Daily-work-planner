@@ -70,7 +70,7 @@
       justify-content: flex-end;
       align-items: center;
       gap: 7px;
-      flex-wrap: nowrap;
+      flex-wrap: wrap;
       width: 100%;
       margin-left: auto;
     }
@@ -2571,41 +2571,93 @@
       position: relative;
     }
 
-    .activity-section-title {
-      font-size: 1.4rem;
-      font-weight: 800;
-      text-align: center;
-      margin: 0 0 6px 0;
-      color: #9333ea;
-      background: linear-gradient(135deg, #9333ea 0%, #db2777 50%, #ea580c 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      letter-spacing: -0.01em;
+    .day-schedule-cta-wrap {
+      display: flex;
+      justify-content: center;
+      margin: 0 0 14px 0;
+    }
+
+    .btn-day-schedule-pink {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      min-height: 46px;
+      padding: 11px 24px;
+      border-radius: 12px;
+      border: 1px solid #be185d;
+      background: linear-gradient(135deg, #ec4899 0%, #db2777 100%);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.98rem;
+      font-weight: 700;
+      letter-spacing: -0.005em;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(219, 39, 119, 0.28);
+      transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+    }
+
+    .btn-day-schedule-pink:hover {
+      filter: brightness(1.04);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 18px rgba(219, 39, 119, 0.34);
+    }
+
+    .btn-day-schedule-pink:active {
+      transform: translateY(0);
+    }
+
+    .btn-day-schedule-pink:focus-visible {
+      outline: 2px solid #9d174d;
+      outline-offset: 3px;
+    }
+
+    .btn-day-schedule-icon {
+      flex-shrink: 0;
     }
 
     .activity-daily-motto {
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      margin: 0 0 18px 0;
+      gap: 10px;
+      margin: 0 auto 18px auto;
       text-align: center;
-      padding: 6px 14px;
-      background: linear-gradient(135deg, rgba(243, 232, 255, 0.6) 0%, rgba(254, 242, 242, 0.6) 50%, rgba(255, 237, 213, 0.6) 100%);
-      border-radius: 9999px;
-      border: 1px solid rgba(233, 213, 255, 0.7);
+      padding: 9px 16px;
+      background: linear-gradient(135deg, rgba(245, 243, 255, 0.88) 0%, rgba(253, 242, 248, 0.88) 55%, rgba(255, 247, 237, 0.88) 100%);
+      border-radius: 14px;
+      border: 1px solid rgba(216, 180, 254, 0.65);
+      box-shadow: 0 2px 10px rgba(124, 58, 237, 0.07);
       width: fit-content;
-      max-width: 92%;
-      margin-left: auto;
-      margin-right: auto;
+      max-width: 96%;
+    }
+
+    .activity-proverb-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 9999px;
+      background: linear-gradient(135deg, #7c3aed 0%, #db2777 100%);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 2px 6px rgba(124, 58, 237, 0.22);
+    }
+
+    .activity-proverb-icon svg {
+      width: 14px;
+      height: 14px;
+      display: block;
     }
 
     .activity-proverb-text {
-      font-size: 0.92rem;
-      font-weight: 600;
-      color: var(--slate-700);
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: var(--slate-800);
       font-style: italic;
-      line-height: 1.35;
+      line-height: 1.4;
+      letter-spacing: -0.005em;
     }
 
     .activity-proverb-emoji {
@@ -2613,6 +2665,7 @@
       line-height: 1;
       user-select: none;
       display: inline-block;
+      flex-shrink: 0;
     }
 
     .activity-nav-grid {
@@ -4963,14 +5016,26 @@
       color: #9ca3af;
     }
 
-    /* Activity section motto pill in dark mode */
+    /* Activity section motto pill & CTA in dark mode */
+    [data-theme="dark"] .btn-day-schedule-pink {
+      background: linear-gradient(135deg, #db2777 0%, #be185d 100%);
+      border-color: #f472b6;
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(219, 39, 119, 0.35);
+    }
+
+    [data-theme="dark"] .btn-day-schedule-pink:focus-visible {
+      outline-color: #f9a8d4;
+    }
+
     [data-theme="dark"] .activity-daily-motto {
-      background: linear-gradient(135deg, rgba(88, 28, 135, 0.4) 0%, rgba(131, 24, 67, 0.4) 50%, rgba(124, 45, 18, 0.4) 100%);
-      border-color: rgba(147, 51, 234, 0.4);
+      background: linear-gradient(135deg, rgba(88, 28, 135, 0.45) 0%, rgba(131, 24, 67, 0.45) 55%, rgba(124, 45, 18, 0.45) 100%);
+      border-color: rgba(167, 139, 250, 0.45);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
     }
 
     [data-theme="dark"] .activity-proverb-text {
-      color: #e5e7eb;
+      color: #f3f4f6;
     }
 
     /* Buttons & Actions in Dark Mode */
@@ -5126,9 +5191,9 @@
           </span>
           <span class="theme-btn-text">Dark</span>
         </button>
-        <button type="button" id="btn-top-my-work-board" class="btn-top-board" style="display: none;"
-          aria-label="Return to My Work Board">
-          My Work Board
+        <button type="button" id="btn-top-day-schedule" class="btn-top-board" style="display: none;"
+          aria-label="Create Day Schedule">
+          Create Day Schedule
         </button>
         <button type="button" id="btn-top-change-password" class="btn-top-change-pwd" style="display: none;"
           aria-label="Change Password">
@@ -5217,13 +5282,32 @@
 
 
       <div class="activity-section">
-        <h2 class="activity-section-title">My Activity</h2>
+        <div class="day-schedule-cta-wrap">
+          <button type="button" id="btn-day-schedule-cta" class="btn-day-schedule-pink" aria-label="Create Day Schedule">
+            <svg id="btn-day-schedule-cta-icon" class="btn-day-schedule-icon" viewBox="0 0 24 24" width="18" height="18"
+              fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
+              aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+            <span id="btn-day-schedule-cta-label">Create Day Schedule</span>
+          </button>
+        </div>
+
         <div class="activity-daily-motto" aria-label="Daily Inspiration">
+          <span id="home-proverb-icon" class="activity-proverb-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"></path>
+            </svg>
+          </span>
           <span id="home-daily-proverb" class="activity-proverb-text">Well begun is half done.</span>
           <span id="home-daily-emoji" class="activity-proverb-emoji" aria-hidden="true">🌸</span>
         </div>
 
-        <div class="activity-nav-grid" role="group" aria-label="My Activity">
+        <div class="activity-nav-grid" role="group" aria-label="Daily Schedule Navigation">
           <button type="button" id="btn-activity-prev" class="btn-activity-nav btn-activity-prev" data-tab="previous"
             aria-pressed="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="2" stroke-linecap="round"

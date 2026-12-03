@@ -118,7 +118,7 @@
   };
 
   // Top Bar Navigation Elements
-  const btnTopMyWorkBoard = document.getElementById('btn-top-my-work-board');
+  const btnTopDaySchedule = document.getElementById('btn-top-day-schedule');
 
   // My Week Review Elements
   const btnActivityWeekReview = document.getElementById('btn-activity-week-review');
@@ -135,6 +135,10 @@
   const upcomingDateSummaryContent = document.getElementById('upcoming-date-summary-content');
 
   // Home Page Elements
+  const btnDayScheduleCta = document.getElementById('btn-day-schedule-cta');
+  const btnDayScheduleCtaLabel = document.getElementById('btn-day-schedule-cta-label');
+  const btnDayScheduleCtaIcon = document.getElementById('btn-day-schedule-cta-icon');
+  const homeProverbIcon = document.getElementById('home-proverb-icon');
   const homeDailyProverb = document.getElementById('home-daily-proverb');
   const homeDailyEmoji = document.getElementById('home-daily-emoji');
   const btnActivityPrev = document.getElementById('btn-activity-prev');
@@ -653,64 +657,70 @@
     }
   }
 
+  const activeDaySyncPromises = {};
+
   async function syncDayToSupabase(dateKey, throwOnError = false) {
     if (!supabaseClient || !currentUserId || currentUserId === "anonymous") return;
     const dayData = state.days[dateKey];
-    try {
-      if (!dayData || !Array.isArray(dayData.slots) || dayData.slots.length === 0) {
-        // Deleted or empty: delete row in database
-        const { error: delError } = await supabaseClient
-          .from('planner_days')
-          .delete()
-          .eq('user_id', currentUserId)
-          .eq('day', dateKey);
-        if (delError) {
-          if (throwOnError) throw delError;
-          console.warn("Supabase syncDay delete error:", delError);
-        }
-      } else {
-        // Upsert row
-        const serializedSlots = (dayData.slots || []).map((s, idx) => {
-          const item = {
-            id: s.id || `slot-${idx + 1}`,
-            start: typeof s.start === "number" ? s.start : null,
-            end: typeof s.end === "number" ? s.end : null,
-            text: typeof s.taskText === "string" ? s.taskText : (s.text || ""),
-            taskText: typeof s.taskText === "string" ? s.taskText : (s.text || ""),
-            status: s.status || "NONE",
-            markedAt: s.markedAt || null,
-          };
-          if (s.isMeeting) item.isMeeting = true;
-          if (s.activityType) item.activityType = s.activityType;
-          if (s.clientName) item.clientName = s.clientName;
-          if (s.details) item.details = s.details;
-          if (s.reminderMessage) item.reminderMessage = s.reminderMessage;
-          if (s.reminderLang) item.reminderLang = s.reminderLang;
-          if (s.startedAt) item.startedAt = s.startedAt;
-          if (s.alarmEnabled === true) item.alarmEnabled = true;
-          return item;
-        });
+    const runSync = (async () => {
+      try {
+        if (!dayData || !Array.isArray(dayData.slots) || dayData.slots.length === 0) {
+          // Deleted or empty: delete row in database
+          const { error: delError } = await supabaseClient
+            .from('planner_days')
+            .delete()
+            .eq('user_id', currentUserId)
+            .eq('day', dateKey);
+          if (delError) {
+            if (throwOnError) throw delError;
+            console.warn("Supabase syncDay delete error:", delError);
+          }
+        } else {
+          // Upsert row
+          const serializedSlots = (dayData.slots || []).map((s, idx) => {
+            const item = {
+              id: s.id || `slot-${idx + 1}`,
+              start: typeof s.start === "number" ? s.start : null,
+              end: typeof s.end === "number" ? s.end : null,
+              text: typeof s.taskText === "string" ? s.taskText : (s.text || ""),
+              taskText: typeof s.taskText === "string" ? s.taskText : (s.text || ""),
+              status: s.status || "NONE",
+              markedAt: s.markedAt || null,
+            };
+            if (s.isMeeting) item.isMeeting = true;
+            if (s.activityType) item.activityType = s.activityType;
+            if (s.clientName) item.clientName = s.clientName;
+            if (s.details) item.details = s.details;
+            if (s.reminderMessage) item.reminderMessage = s.reminderMessage;
+            if (s.reminderLang) item.reminderLang = s.reminderLang;
+            if (s.startedAt) item.startedAt = s.startedAt;
+            if (s.alarmEnabled === true) item.alarmEnabled = true;
+            return item;
+          });
 
-        const { error: upsertError } = await supabaseClient
-          .from('planner_days')
-          .upsert({
-            user_id: currentUserId,
-            day: dateKey,
-            start_min: dayData.startMinutes,
-            end_min: dayData.endMinutes,
-            slots: serializedSlots,
-            saved_at: dayData.savedAt || null,
-          }, { onConflict: 'user_id,day' });
+          const { error: upsertError } = await supabaseClient
+            .from('planner_days')
+            .upsert({
+              user_id: currentUserId,
+              day: dateKey,
+              start_min: dayData.startMinutes,
+              end_min: dayData.endMinutes,
+              slots: serializedSlots,
+              saved_at: dayData.savedAt || null,
+            }, { onConflict: 'user_id,day' });
 
-        if (upsertError) {
-          if (throwOnError) throw upsertError;
-          console.warn("Supabase syncDay upsert error:", upsertError);
+          if (upsertError) {
+            if (throwOnError) throw upsertError;
+            console.warn("Supabase syncDay upsert error:", upsertError);
+          }
         }
+      } catch (err) {
+        if (throwOnError) throw err;
+        console.warn("Supabase syncDay error:", err);
       }
-    } catch (err) {
-      if (throwOnError) throw err;
-      console.warn("Supabase syncDay error:", err);
-    }
+    })();
+    activeDaySyncPromises[dateKey] = runSync.catch(() => {});
+    return runSync;
   }
 
 
@@ -903,9 +913,14 @@
       syncDayToSupabase(dateToSync);
     }
     const todayStr = getLocalDateKey(todayDate);
-    if (dateToSync === todayStr && views.home && views.home.classList.contains('active')) {
-      cachedTodaySlots = getTodayWorkProgressSlots();
-      renderTodayWorkProgressInPlace();
+    if (dateToSync === todayStr) {
+      if (typeof syncTodayDayScheduleButtonFromState === 'function') {
+        syncTodayDayScheduleButtonFromState();
+      }
+      if (views.home && views.home.classList.contains('active')) {
+        cachedTodaySlots = getTodayWorkProgressSlots();
+        renderTodayWorkProgressInPlace();
+      }
     }
   }
 
@@ -1042,18 +1057,66 @@
 
   // --- HOME VIEW (MY WORK BOARD) LOGIC ---
   const PROVERBS = [
-    { text: "Well begun is half done.", emoji: "✨" },
-    { text: "A stitch in time saves nine.", emoji: "🧵" },
-    { text: "Slow and steady wins the race.", emoji: "🐢" },
-    { text: "Practice makes perfect.", emoji: "🎯" },
-    { text: "Rome was not built in a day.", emoji: "🏛️" },
-    { text: "Where there is a will, there is a way.", emoji: "💪" },
-    { text: "The early bird catches the worm.", emoji: "🌅" },
-    { text: "A journey of a thousand miles begins with a single step.", emoji: "🌸" },
-    { text: "Better late than never.", emoji: "⏰" },
-    { text: "Actions speak louder than words.", emoji: "🌟" },
-    { text: "Time and tide wait for no man.", emoji: "⏳" },
-    { text: "Many hands make light work.", emoji: "🤝" }
+    {
+      text: "Well begun is half done.",
+      emoji: "✨",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"></path></svg>',
+    },
+    {
+      text: "A stitch in time saves nine.",
+      emoji: "🧵",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 14"></polyline></svg>',
+    },
+    {
+      text: "Slow and steady wins the race.",
+      emoji: "🐢",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>',
+    },
+    {
+      text: "Practice makes perfect.",
+      emoji: "🎯",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1.5"></circle></svg>',
+    },
+    {
+      text: "Rome was not built in a day.",
+      emoji: "🏛️",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 12 12 17 22 12"></polyline><polyline points="2 17 12 22 22 17"></polyline></svg>',
+    },
+    {
+      text: "Where there is a will, there is a way.",
+      emoji: "💪",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21l4-10 4 10"></path><path d="M4 17l4-8 4 6 4-9 4 11"></path></svg>',
+    },
+    {
+      text: "The early bird catches the worm.",
+      emoji: "🌅",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"></path><path d="M4.93 10.93l1.41 1.41"></path><path d="M2 18h20"></path><path d="M17.66 12.34l1.41-1.41"></path><path d="M7 18a5 5 0 0 1 10 0"></path></svg>',
+    },
+    {
+      text: "A journey of a thousand miles begins with a single step.",
+      emoji: "🌸",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2"></circle><circle cx="18" cy="5" r="2"></circle><path d="M8 19h5a4 4 0 0 0 0-8h-2a4 4 0 0 1 0-8h5"></path></svg>',
+    },
+    {
+      text: "Better late than never.",
+      emoji: "⏰",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>',
+    },
+    {
+      text: "Actions speak louder than words.",
+      emoji: "🌟",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>',
+    },
+    {
+      text: "Time and tide wait for no man.",
+      emoji: "⏳",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"></path><path d="M5 2h14"></path><path d="M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22"></path><path d="M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"></path></svg>',
+    },
+    {
+      text: "Many hands make light work.",
+      emoji: "🤝",
+      iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>',
+    }
   ];
 
   let currentActivityTab = null; // 'previous' | 'today' | 'upcoming' | null
@@ -1108,6 +1171,7 @@
     if (typeof item === 'object') {
       homeDailyProverb.textContent = item.text;
       if (homeDailyEmoji) homeDailyEmoji.textContent = item.emoji;
+      if (homeProverbIcon && item.iconSvg) homeProverbIcon.innerHTML = item.iconSvg;
     } else {
       homeDailyProverb.textContent = item;
     }
@@ -2429,6 +2493,7 @@
 
       cachedTodaySlots = getTodayWorkProgressSlots();
       renderTodayWorkProgressInPlace();
+      syncTodayDayScheduleButtonFromState();
     } catch (err) {
       console.warn('Failed to load today work progress:', err);
       homeTodayProgressContent.innerHTML = '';
@@ -2747,12 +2812,131 @@
     }
   });
 
+  function hasTodaySavedSlots(dayDataOverride = null) {
+    const todayStr = getLocalDateKey(todayDate);
+    const dayData = dayDataOverride || state.days[todayStr];
+    if (!dayData || !Array.isArray(dayData.slots) || dayData.slots.length === 0) return false;
+    return dayData.slots.some((s) => {
+      if (!s) return false;
+      const hasValidEnd = typeof s.end === 'number' && !isNaN(s.end);
+      const text = (typeof s.taskText === 'string' ? s.taskText : (s.text || '')).trim();
+      return hasValidEnd && text.length > 0;
+    });
+  }
+
+  function syncTodayDayScheduleButtonFromState() {
+    const hasSaved = hasTodaySavedSlots();
+    const labelText = hasSaved ? 'View My Day' : 'Create Day Schedule';
+    if (btnTopDaySchedule) {
+      btnTopDaySchedule.textContent = labelText;
+      btnTopDaySchedule.setAttribute('aria-label', labelText);
+      btnTopDaySchedule.setAttribute('title', hasSaved ? 'View My Day on My Work Board' : 'Create Day Schedule');
+      btnTopDaySchedule.dataset.mode = hasSaved ? 'view' : 'create';
+      if (views.home && views.home.classList.contains('active')) {
+        btnTopDaySchedule.style.display = 'none';
+      }
+    }
+    if (btnDayScheduleCtaLabel) {
+      btnDayScheduleCtaLabel.textContent = labelText;
+    }
+    if (btnDayScheduleCtaIcon) {
+      btnDayScheduleCtaIcon.innerHTML = hasSaved
+        ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>'
+        : '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line>';
+    }
+    if (btnDayScheduleCta) {
+      btnDayScheduleCta.setAttribute('aria-label', labelText);
+      btnDayScheduleCta.dataset.mode = hasSaved ? 'view' : 'create';
+    }
+    return hasSaved;
+  }
+
+  async function refreshDayScheduleButtonFromSource() {
+    const todayStr = getLocalDateKey(todayDate);
+    loadFromLocalStorage();
+    syncTodayDayScheduleButtonFromState();
+
+    if (supabaseClient && currentUserId && currentUserId !== 'anonymous') {
+      if (activeDaySyncPromises[todayStr]) {
+        try {
+          await activeDaySyncPromises[todayStr];
+        } catch (e) {}
+      }
+      try {
+        const { data, error } = await supabaseClient
+          .from('planner_days')
+          .select('day, start_min, end_min, slots, saved_at')
+          .eq('user_id', currentUserId)
+          .eq('day', todayStr)
+          .maybeSingle();
+
+        if (!error) {
+          if (!data) {
+            if (state.days[todayStr] && !hasTodaySavedSlots(state.days[todayStr])) {
+              // Draft only
+            } else if (state.days[todayStr]) {
+              delete state.days[todayStr];
+              saveToLocalStorage();
+            }
+          } else {
+            const dbStartMin = typeof data.start_min === 'number' ? data.start_min : MIN_WORK_TIME;
+            const dbSlots = sanitizeSlots(data.slots || [], dbStartMin);
+            if (!hasTodaySavedSlots({ slots: dbSlots })) {
+              state.days[todayStr] = {
+                startMinutes: dbStartMin,
+                endMinutes: typeof data.end_min === 'number' ? data.end_min : MAX_WORK_TIME,
+                slots: dbSlots,
+                savedAt: typeof data.saved_at === 'string' ? data.saved_at : null,
+              };
+              saveToLocalStorage();
+            } else {
+              mergeDayData(todayStr, data.start_min, data.end_min, data.slots, data.saved_at);
+              saveToLocalStorage();
+            }
+          }
+          cachedTodaySlots = getTodayWorkProgressSlots();
+          if (views.home && views.home.classList.contains('active')) {
+            renderTodayWorkProgressInPlace();
+            updateHomeUnfinishedBanner();
+          }
+        }
+      } catch (err) {
+        console.warn('Could not refresh today schedule state from Supabase:', err);
+      }
+    }
+    return syncTodayDayScheduleButtonFromState();
+  }
+
+  if (btnDayScheduleCta) {
+    btnDayScheduleCta.addEventListener('click', async () => {
+      const todayStr = getLocalDateKey(todayDate);
+      const hasSaved = await refreshDayScheduleButtonFromSource();
+      if (hasSaved) {
+        switchView('home');
+        await loadAndRenderTodayWorkProgress();
+        updateHomeUnfinishedBanner();
+        if (homeTodayProgressCard && typeof homeTodayProgressCard.scrollIntoView === 'function') {
+          homeTodayProgressCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      } else {
+        selectedDateKey = todayStr;
+        updateDateButtonsState();
+        initSettingsView();
+        switchView('settings');
+        if (startInput) startInput.focus();
+      }
+    });
+  }
+
   async function renderHomeView() {
     updateHomeProverb();
+    syncTodayDayScheduleButtonFromState();
     checkInAppReminders();
 
-    // Load today's progress every time Home opens
+    // Load today's progress & reconcile button state every time Home opens
+    await refreshDayScheduleButtonFromSource();
     await loadAndRenderTodayWorkProgress();
+    syncTodayDayScheduleButtonFromState();
     updateHomeUnfinishedBanner();
   }
 
@@ -2798,17 +2982,39 @@
     await renderHomeView();
   }
 
-  if (btnTopMyWorkBoard) {
-    btnTopMyWorkBoard.addEventListener('click', handleGoToHome);
+  async function handleTopDayScheduleClick(e) {
+    if (e && typeof e.preventDefault === 'function') {
+      e.preventDefault();
+    }
+    const todayStr = getLocalDateKey(todayDate);
+    flushPendingDebouncedSave();
+    const hasSaved = await refreshDayScheduleButtonFromSource();
+    if (hasSaved) {
+      await proceedGoToHome();
+    } else {
+      currentActivityTab = 'today';
+      updateActivityNavButtonsState('today');
+      const dayData = getCurrentDayData();
+      if (dayData && Array.isArray(dayData.slots) && typeof currentSlotIndex === "number" && dayData.slots[currentSlotIndex]) {
+        if (isSlotEmpty(dayData.slots[currentSlotIndex])) {
+          dayData.slots.splice(currentSlotIndex, 1);
+          if (dayData.slots.length === 0) {
+            delete state.days[selectedDateKey];
+          }
+          saveStorage(selectedDateKey);
+        }
+      }
+      selectedDateKey = todayStr;
+      updateDateButtonsState();
+      initSettingsView();
+      switchView('settings');
+      if (startInput) startInput.focus();
+    }
   }
 
-  // Also bind via document-level delegation to guarantee any button with id="btn-top-my-work-board" or class="btn-top-board" triggers handleGoToHome
-  document.addEventListener('click', (e) => {
-    const target = e.target && e.target.closest ? (e.target.closest('#btn-top-my-work-board') || e.target.closest('.btn-top-board')) : null;
-    if (target) {
-      handleGoToHome(e);
-    }
-  });
+  if (btnTopDaySchedule) {
+    btnTopDaySchedule.addEventListener('click', handleTopDayScheduleClick);
+  }
 
   if (prevSummaryNextBtn) {
     prevSummaryNextBtn.addEventListener('click', () => {
@@ -2936,9 +3142,12 @@
     });
 
     // Toggle visibility of top bar controls depending on screen
-    if (btnTopMyWorkBoard) {
-      // Show on all signed-in screens except Home
-      btnTopMyWorkBoard.style.display = viewName === 'home' ? 'none' : 'inline-flex';
+    if (typeof syncTodayDayScheduleButtonFromState === 'function') {
+      syncTodayDayScheduleButtonFromState();
+    }
+    if (btnTopDaySchedule) {
+      // Remove duplicate TOP button on My Work Board (Home); show on all other pages
+      btnTopDaySchedule.style.display = viewName === 'home' ? 'none' : 'inline-flex';
     }
     if (btnTopDailySummary) {
       // Hide Daily Work Summary button from all pages as requested
@@ -4515,6 +4724,9 @@
 
       // 1. Save to local storage under key including signed-in user id
       saveToLocalStorage();
+      if (typeof syncTodayDayScheduleButtonFromState === 'function') {
+        syncTodayDayScheduleButtonFromState();
+      }
 
       const serializedSlots = (dayData.slots || []).map((s, idx) => {
         const item = {
@@ -6730,8 +6942,10 @@
   }
 
   if (voiceTimeRetryBtn) {
-    closeVoiceTimeReviewDialog();
-    startVoiceRecognition(selectedVoiceLang);
+    voiceTimeRetryBtn.addEventListener('click', () => {
+      closeVoiceTimeReviewDialog();
+      startVoiceRecognition(selectedVoiceLang);
+    });
   }
 
   if (voiceTimeConfirmBtn) {
@@ -8172,6 +8386,9 @@
       const todayStr = getLocalDateKey(todayDate);
       if (dateKey === todayStr) {
         cachedTodaySlots = getTodayWorkProgressSlots();
+        if (typeof syncTodayDayScheduleButtonFromState === 'function') {
+          syncTodayDayScheduleButtonFromState();
+        }
         if (views.home && views.home.classList.contains('active')) {
           renderTodayWorkProgressInPlace();
           updateHomeUnfinishedBanner();
@@ -9688,6 +9905,9 @@
     saveToLocalStorage();
     if (dateKey === getLocalDateKey(todayDate)) {
       cachedTodaySlots = getTodayWorkProgressSlots();
+      if (typeof syncTodayDayScheduleButtonFromState === 'function') {
+        syncTodayDayScheduleButtonFromState();
+      }
       if (views.home && views.home.classList.contains('active')) {
         renderTodayWorkProgressInPlace();
         updateHomeUnfinishedBanner();
@@ -11359,6 +11579,7 @@
 
       // Load user's saved plans BEFORE revealing view
       await loadPlans();
+      syncTodayDayScheduleButtonFromState();
       await loadPersonalRemindersAndSettings();
       updateReminderSettingsUI();
 
