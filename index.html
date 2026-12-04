@@ -6397,7 +6397,9 @@
         </div>
         <button type="button" id="voice-time-review-close-btn" class="calendar-close-btn" aria-label="Close dialog">&times;</button>
       </div>
-      <p class="modal-desc" style="margin-bottom: 12px;">Review your recognized Starting Time and Ending Time before applying:</p>
+      <p class="modal-desc" style="margin-bottom: 12px;">Review your recognized date, Starting Time, and Ending Time before continuing:</p>
+
+      <div id="voice-time-date-display" style="font-size: 0.9rem; font-weight: 700; color: #2563eb; margin-bottom: 10px;"></div>
 
       <div class="voice-preview-comparison" style="margin-bottom: 14px;">
         <div class="voice-comparison-label">You Said:</div>
@@ -6421,6 +6423,70 @@
         <button type="button" id="voice-time-cancel-btn" class="btn btn-secondary">Cancel</button>
         <button type="button" id="voice-time-retry-btn" class="btn btn-secondary">Repeat / Retry</button>
         <button type="button" id="voice-time-confirm-btn" class="btn btn-primary">Apply Times</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Ask Whether to Create All Daily Slots by Voice -->
+  <dialog id="voice-slots-prompt-dialog">
+    <div class="modal-box" style="max-width: 480px;">
+      <div class="shortcuts-dialog-header">
+        <div class="shortcuts-dialog-title-wrap">
+          <span style="font-size: 1.3rem;" aria-hidden="true">🎙️</span>
+          <h3 class="modal-title" style="margin: 0;">Create Daily Slots</h3>
+        </div>
+        <button type="button" id="voice-slots-prompt-close-btn" class="calendar-close-btn" aria-label="Close dialog">&times;</button>
+      </div>
+
+      <div id="voice-slots-prompt-summary" class="voice-preview-comparison" style="margin-bottom: 12px; font-weight: 600;"></div>
+      <p id="voice-slots-prompt-question" class="modal-desc" style="font-size: 1rem; font-weight: 700; margin-bottom: 10px;">Would you like to create all your slots for this day?</p>
+
+      <div id="voice-slots-prompt-listening" class="voice-live-indicator" style="display: none; margin-bottom: 12px;">
+        <span class="voice-live-dot"></span>
+        <span id="voice-slots-prompt-listen-text">Say "Yes" to speak all slots or "No" to plan manually…</span>
+      </div>
+
+      <div class="modal-actions" style="gap: 10px;">
+        <button type="button" id="voice-slots-prompt-no-btn" class="btn btn-secondary">No, Plan Manually</button>
+        <button type="button" id="voice-slots-prompt-yes-btn" class="btn btn-primary">Yes, Speak All Slots</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Voice Assistant Multi-Slot Continuous Creation -->
+  <dialog id="voice-multi-slot-dialog">
+    <div class="modal-box" style="max-width: 580px;">
+      <div class="shortcuts-dialog-header">
+        <div class="shortcuts-dialog-title-wrap">
+          <span style="font-size: 1.3rem;" aria-hidden="true">🎙️</span>
+          <h3 class="modal-title" style="margin: 0;">Voice Daily Slots Assistant</h3>
+        </div>
+        <button type="button" id="voice-multi-slot-close-btn" class="calendar-close-btn" aria-label="Close voice daily slots dialog">&times;</button>
+      </div>
+
+      <div id="voice-multi-slot-day-info" style="font-size: 0.88rem; font-weight: 700; color: #2563eb; margin-bottom: 8px;"></div>
+      <p id="voice-multi-slot-prompt" class="modal-desc" style="margin-bottom: 10px;">Describe all your work slots one by one with starting time, ending time, and work description (e.g. "10:00 AM to 11:00 AM – Project Development, 11:00 AM to 12:00 PM – Client Meeting"). Say "done" or click Stop when finished.</p>
+
+      <div class="voice-live-status-box" style="margin-bottom: 10px;">
+        <div class="voice-live-indicator" style="margin-bottom: 8px;">
+          <span class="voice-live-dot" id="voice-multi-slot-dot" style="display: none;"></span>
+          <span id="voice-multi-slot-status-text">Ready to listen…</span>
+        </div>
+        <textarea id="voice-multi-slot-transcript" class="textarea-box" rows="3" style="min-height: 76px; font-size: 0.92rem;" placeholder="Speak your slots or type/edit them manually here… e.g. 10:00 AM to 11:00 AM Project Development, 11:00 AM to 12:00 PM Client Meeting"></textarea>
+      </div>
+
+      <div id="voice-multi-slot-clarification" class="field-error-text" style="display: none; margin-bottom: 10px; font-weight: 600;"></div>
+
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+        <span class="form-label" style="margin: 0; font-size: 0.88rem; font-weight: 700;">Recognized Slots (<span id="voice-multi-slot-count">0</span>)</span>
+        <button type="button" id="voice-multi-slot-add-row-btn" class="btn btn-secondary" style="padding: 4px 10px; font-size: 0.8rem; min-height: 30px;">+ Add Slot</button>
+      </div>
+      <div id="voice-multi-slot-preview-list" class="voice-slot-picker-list" style="max-height: 220px; margin: 6px 0 12px 0;"></div>
+
+      <div class="modal-actions" style="gap: 8px; flex-wrap: wrap;">
+        <button type="button" id="voice-multi-slot-cancel-btn" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="voice-multi-slot-mic-btn" class="btn btn-secondary">Stop Listening</button>
+        <button type="button" id="voice-multi-slot-save-btn" class="btn btn-primary" disabled>Confirm &amp; Save All Slots</button>
       </div>
     </div>
   </dialog>
