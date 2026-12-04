@@ -7681,6 +7681,7 @@
   let voiceMultiSlotBaseTranscript = '';
   let voiceMultiSlotDrafts = []; // [{ start, end, taskText, issue }]
   let voiceMultiSlotPromptFallbackTimer = null;
+  let voiceMultiSlotSaving = false;
 
   function speakVoiceAssistantPromptText(textEn, textTa, onDone) {
     let finished = false;
@@ -8051,10 +8052,8 @@
     return items;
   }
 
-  function renderVoiceMultiSlotPreview() {
-    if (!voiceMultiSlotPreviewList) return;
+  function updateCreateAllSlotsButtonState() {
     const ctx = voiceMultiSlotContext || { dayStartMin: MIN_WORK_TIME, dayEndMin: MAX_WORK_TIME };
-
     voiceMultiSlotDrafts.forEach((item) => {
       item.issue = validateParsedVoiceSlotItem(item, ctx.dayStartMin, ctx.dayEndMin);
     });
@@ -8074,9 +8073,23 @@
       }
     }
 
+    const maxEnd = voiceMultiSlotDrafts.reduce((mx, it) => (typeof it.end === 'number' && it.end > mx ? it.end : mx), -1);
+    const hasCompletedInput = voiceMultiSlotDrafts.length > 0
+      && issueItems.length === 0
+      && (!voiceMultiSlotWantListening || (typeof ctx.dayEndMin === 'number' && maxEnd === ctx.dayEndMin));
+
     if (voiceMultiSlotSaveBtn) {
-      voiceMultiSlotSaveBtn.disabled = voiceMultiSlotDrafts.length === 0 || issueItems.length > 0;
+      voiceMultiSlotSaveBtn.style.display = hasCompletedInput ? 'inline-flex' : 'none';
+      voiceMultiSlotSaveBtn.disabled = !hasCompletedInput || voiceMultiSlotSaving;
+      voiceMultiSlotSaveBtn.textContent = voiceMultiSlotSaving ? 'Creating Slots…' : 'Create All Slots';
     }
+  }
+
+  function renderVoiceMultiSlotPreview() {
+    if (!voiceMultiSlotPreviewList) return;
+    const ctx = voiceMultiSlotContext || { dayStartMin: MIN_WORK_TIME, dayEndMin: MAX_WORK_TIME };
+
+    updateCreateAllSlotsButtonState();
 
     voiceMultiSlotPreviewList.innerHTML = '';
     if (voiceMultiSlotDrafts.length === 0) {
@@ -8159,24 +8172,43 @@
       taskField.placeholder = 'Enter work description…';
       taskField.value = item.taskText || '';
       taskField.setAttribute('aria-label', `Slot ${idx + 1} Work Description`);
+      let errP = null;
+      const syncRowIssueUI = () => {
+        item.issue = validateParsedVoiceSlotItem(item, ctx.dayStartMin, ctx.dayEndMin);
+        if (item.issue) {
+          row.style.borderColor = '#ef4444';
+          row.style.background = '#fef2f2';
+          if (errP) {
+            errP.textContent = item.issue;
+            errP.style.display = 'block';
+          }
+        } else {
+          row.style.borderColor = '';
+          row.style.background = '';
+          if (errP) {
+            errP.textContent = '';
+            errP.style.display = 'none';
+          }
+        }
+      };
+
       taskField.addEventListener('input', () => {
         item.taskText = taskField.value;
-        item.issue = validateParsedVoiceSlotItem(item, ctx.dayStartMin, ctx.dayEndMin);
-        const anyInvalid = voiceMultiSlotDrafts.some(it => Boolean(validateParsedVoiceSlotItem(it, ctx.dayStartMin, ctx.dayEndMin)));
-        if (voiceMultiSlotSaveBtn) {
-          voiceMultiSlotSaveBtn.disabled = voiceMultiSlotDrafts.length === 0 || anyInvalid;
-        }
+        syncRowIssueUI();
+        updateCreateAllSlotsButtonState();
       });
 
       row.appendChild(topBar);
       row.appendChild(taskField);
 
+      errP = document.createElement('div');
+      errP.style.cssText = 'font-size: 0.78rem; color: #dc2626; font-weight: 600; margin-top: 4px;';
       if (item.issue) {
-        const errP = document.createElement('div');
-        errP.style.cssText = 'font-size: 0.78rem; color: #dc2626; font-weight: 600; margin-top: 4px;';
         errP.textContent = item.issue;
-        row.appendChild(errP);
+      } else {
+        errP.style.display = 'none';
       }
+      row.appendChild(errP);
 
       voiceMultiSlotPreviewList.appendChild(row);
     });
@@ -8189,11 +8221,12 @@
     if (voiceMultiSlotStatusText) {
       voiceMultiSlotStatusText.textContent = isListening
         ? 'Listening… Describe all your work slots one by one (say "done" when finished).'
-        : 'Listening paused. You can edit above, click Speak More, or Confirm & Save All Slots.';
+        : 'Ready. You can edit above, click Speak More, or click Create All Slots.';
     }
     if (voiceMultiSlotMicBtn) {
       voiceMultiSlotMicBtn.textContent = isListening ? 'Stop Listening' : 'Speak More';
     }
+    updateCreateAllSlotsButtonState();
   }
 
   function stopVoiceMultiSlotRecognition() {
@@ -8274,8 +8307,8 @@
             );
           } else if (voiceMultiSlotDrafts.length > 0) {
             speakVoiceAssistantPromptText(
-              `Ready to save ${voiceMultiSlotDrafts.length} work slots. Click Confirm and Save All Slots.`,
-              `${voiceMultiSlotDrafts.length} பணிகள் தயாராக உள்ளன. சேமிக்கவும்.`
+              `Ready to create ${voiceMultiSlotDrafts.length} work slots. Click Create All Slots.`,
+              `${voiceMultiSlotDrafts.length} பணிகள் தயாராக உள்ளன. Create All Slots பொத்தானை அழுத்தவும்.`
             );
           }
         }
@@ -8368,6 +8401,7 @@
   }
 
   async function saveVoiceMultiSlots() {
+    if (voiceMultiSlotSaving) return;
     const ctx = voiceMultiSlotContext;
     if (!ctx) return;
 
@@ -8395,93 +8429,100 @@
       return;
     }
 
-    // Ensure day record exists and preserve existing non-empty saved slots while enforcing latest Starting/Ending Time limits
-    let dayData = state.days[dateKey];
-    if (!dayData) {
-      dayData = {
-        startMinutes: dayStartMin,
-        endMinutes: dayEndMin,
-        slots: [],
-        savedAt: getIsoTimestamp(),
-      };
-      state.days[dateKey] = dayData;
-    } else {
-      dayData.startMinutes = dayStartMin;
-      dayData.endMinutes = dayEndMin;
-      dayData.slots = (dayData.slots || []).filter(s => !isSlotEmpty(s));
-      if (!dayData.savedAt) dayData.savedAt = getIsoTimestamp();
-    }
+    voiceMultiSlotSaving = true;
+    updateCreateAllSlotsButtonState();
+    try {
+      // Ensure day record exists and preserve existing non-empty saved slots while enforcing latest Starting/Ending Time limits
+      let dayData = state.days[dateKey];
+      if (!dayData) {
+        dayData = {
+          startMinutes: dayStartMin,
+          endMinutes: dayEndMin,
+          slots: [],
+          savedAt: getIsoTimestamp(),
+        };
+        state.days[dateKey] = dayData;
+      } else {
+        dayData.startMinutes = dayStartMin;
+        dayData.endMinutes = dayEndMin;
+        dayData.slots = (dayData.slots || []).filter(s => !isSlotEmpty(s));
+        if (!dayData.savedAt) dayData.savedAt = getIsoTimestamp();
+      }
 
-    const existingSignatures = new Set(
-      dayData.slots
-        .filter(s => s && s.status !== 'CANCELLED')
-        .map(s => `${s.start}|${s.end}|${(s.taskText || s.text || '').trim().toLowerCase()}`)
-    );
+      const existingSignatures = new Set(
+        dayData.slots
+          .filter(s => s && s.status !== 'CANCELLED')
+          .map(s => `${s.start}|${s.end}|${(s.taskText || s.text || '').trim().toLowerCase()}`)
+      );
 
-    let addedCount = 0;
-    validated.forEach((item) => {
-      const sig = `${item.start}|${item.end}|${item.taskText.toLowerCase()}`;
-      if (existingSignatures.has(sig)) return;
-      existingSignatures.add(sig);
-      dayData.slots.push({
-        id: `slot-${dayData.slots.length + 1}`,
-        start: item.start,
-        end: item.end,
-        taskText: item.taskText,
-        text: item.taskText,
-        status: 'NONE',
-        markedAt: null,
-        alarmEnabled: false,
+      let addedCount = 0;
+      validated.forEach((item) => {
+        const sig = `${item.start}|${item.end}|${item.taskText.toLowerCase()}`;
+        if (existingSignatures.has(sig)) return;
+        existingSignatures.add(sig);
+        dayData.slots.push({
+          id: `slot-${dayData.slots.length + 1}`,
+          start: item.start,
+          end: item.end,
+          taskText: item.taskText,
+          text: item.taskText,
+          status: 'NONE',
+          markedAt: null,
+          alarmEnabled: false,
+        });
+        addedCount++;
       });
-      addedCount++;
-    });
 
-    dayData.slots.sort((a, b) => (typeof a.start === 'number' ? a.start : 0) - (typeof b.start === 'number' ? b.start : 0));
-    dayData.slots.forEach((s, idx) => { s.id = `slot-${idx + 1}`; });
+      dayData.slots.sort((a, b) => (typeof a.start === 'number' ? a.start : 0) - (typeof b.start === 'number' ? b.start : 0));
+      dayData.slots.forEach((s, idx) => { s.id = `slot-${idx + 1}`; });
 
-    selectedDateKey = dateKey;
-    state.lastTimes = { startMinutes: dayData.startMinutes, endMinutes: dayData.endMinutes };
-    if (startInput) startInput.value = formatMinutesTo12Hour(dayData.startMinutes);
-    if (endInput) endInput.value = formatMinutesTo12Hour(dayData.endMinutes);
+      selectedDateKey = dateKey;
+      state.lastTimes = { startMinutes: dayData.startMinutes, endMinutes: dayData.endMinutes };
+      if (startInput) startInput.value = formatMinutesTo12Hour(dayData.startMinutes);
+      if (endInput) endInput.value = formatMinutesTo12Hour(dayData.endMinutes);
 
-    saveToLocalStorage();
-    await syncDayToSupabase(dateKey, false);
+      saveToLocalStorage();
+      await syncDayToSupabase(dateKey, false);
 
-    if (typeof syncTodayDayScheduleButtonFromState === 'function') {
-      syncTodayDayScheduleButtonFromState();
-    }
-
-    const todayStr = getLocalDateKey(todayDate);
-    closeVoiceMultiSlotDialog();
-
-    const dateDisplay = formatFullDisplayDate(parseLocalDateKey(dateKey));
-    const totalSavedCount = dayData.slots.filter(s => !isSlotEmpty(s)).length;
-    const summaryMsg = addedCount > 0
-      ? `${addedCount} slot${addedCount === 1 ? '' : 's'} created and saved for ${dateDisplay}!`
-      : `All ${totalSavedCount} slot${totalSavedCount === 1 ? '' : 's'} verified (no duplicates added).`;
-
-    if (dateKey === todayStr) {
-      cachedTodaySlots = getTodayWorkProgressSlots();
-      switchView('home');
-      renderTodayWorkProgressInPlace();
-      updateHomeUnfinishedBanner();
-      syncTodayDayScheduleButtonFromState();
-      if (typeof showMeetingStatusBanner === 'function') {
-        showMeetingStatusBanner('Daily Slots Saved!', summaryMsg, false);
+      if (typeof syncTodayDayScheduleButtonFromState === 'function') {
+        syncTodayDayScheduleButtonFromState();
       }
-      if (homeTodayProgressCard && typeof homeTodayProgressCard.scrollIntoView === 'function') {
-        homeTodayProgressCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    } else {
-      renderSummaryView();
-      switchView('summary');
-      showSaveSuccessMessage();
-    }
 
-    speakVoiceAssistantPromptText(
-      `All ${totalSavedCount} slots have been saved to your schedule.`,
-      `உங்கள் ${totalSavedCount} பணிகளும் சேமிக்கப்பட்டுவிட்டன.`
-    );
+      const todayStr = getLocalDateKey(todayDate);
+      closeVoiceMultiSlotDialog();
+
+      const dateDisplay = formatFullDisplayDate(parseLocalDateKey(dateKey));
+      const totalSavedCount = dayData.slots.filter(s => !isSlotEmpty(s)).length;
+      const summaryMsg = addedCount > 0
+        ? `${addedCount} slot${addedCount === 1 ? '' : 's'} created and saved for ${dateDisplay}!`
+        : `All ${totalSavedCount} slot${totalSavedCount === 1 ? '' : 's'} verified (no duplicates added).`;
+
+      if (dateKey === todayStr) {
+        cachedTodaySlots = getTodayWorkProgressSlots();
+        switchView('home');
+        renderTodayWorkProgressInPlace();
+        updateHomeUnfinishedBanner();
+        syncTodayDayScheduleButtonFromState();
+        if (typeof showMeetingStatusBanner === 'function') {
+          showMeetingStatusBanner('Daily Slots Created!', summaryMsg, false);
+        }
+        if (homeTodayProgressCard && typeof homeTodayProgressCard.scrollIntoView === 'function') {
+          homeTodayProgressCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      } else {
+        renderSummaryView();
+        switchView('summary');
+        showSaveSuccessMessage();
+      }
+
+      speakVoiceAssistantPromptText(
+        `All ${totalSavedCount} slots have been saved to your schedule.`,
+        `உங்கள் ${totalSavedCount} பணிகளும் சேமிக்கப்பட்டுவிட்டன.`
+      );
+    } finally {
+      voiceMultiSlotSaving = false;
+      updateCreateAllSlotsButtonState();
+    }
   }
 
   if (voiceSlotsPromptYesBtn) {
