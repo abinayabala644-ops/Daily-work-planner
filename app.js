@@ -236,10 +236,32 @@
   const conflictCancelBtn = document.getElementById('conflict-cancel-btn');
   let pendingConflictData = null;
 
+  // Existing Slot Conflict Warning Dialog Elements
+  const slotOverlapWarningDialog = document.getElementById('slot-overlap-warning-dialog');
+  const slotOverlapWarningMessage = document.getElementById('slot-overlap-warning-message');
+  const slotOverlapExistingLine = document.getElementById('slot-overlap-existing-line');
+  const slotOverlapNewLine = document.getElementById('slot-overlap-new-line');
+  const slotOverlapOptCancelExistingBtn = document.getElementById('slot-overlap-opt-cancel-existing-btn');
+  const slotOverlapOptKeepBothBtn = document.getElementById('slot-overlap-opt-keep-both-btn');
+  const slotOverlapOptCancelNewBtn = document.getElementById('slot-overlap-opt-cancel-new-btn');
+  let pendingSlotOverlapContext = null;
+  let renderedSlotSnapshot = null;
+
   // Other Dialogs
   const settingsConfirmDialog = document.getElementById('settings-confirm-dialog');
   const settingsDialogCancel = document.getElementById('settings-dialog-cancel');
-  const settingsDialogContinue = document.getElementById('settings-dialog-continue');
+  const settingsAffectedTitle = document.getElementById('settings-affected-title');
+  const settingsAffectedDesc = document.getElementById('settings-affected-desc');
+  const settingsAffectedSlotsList = document.getElementById('settings-affected-slots-list');
+  const settingsRemoveConfirmBox = document.getElementById('settings-remove-confirm-box');
+  const settingsRemoveConfirmText = document.getElementById('settings-remove-confirm-text');
+  const settingsRemoveConfirmBackBtn = document.getElementById('settings-remove-confirm-back-btn');
+  const settingsRemoveConfirmYesBtn = document.getElementById('settings-remove-confirm-yes-btn');
+  const settingsAffectedKeepBtn = document.getElementById('settings-affected-keep-btn');
+  const settingsAffectedEditBtn = document.getElementById('settings-affected-edit-btn');
+  const settingsAffectedRemoveBtn = document.getElementById('settings-affected-remove-btn');
+  let pendingTimeChangeAffected = null;
+  let pendingAffectedSlotEditContext = null;
 
   const durationConfirmDialog = document.getElementById('duration-confirm-dialog');
   const durationDialogCancel = document.getElementById('duration-dialog-cancel');
@@ -3090,7 +3112,7 @@
 
     if (matchingSlot) {
       if (reminderBannerTask) {
-        reminderBannerTask.textContent = `Task: ${matchingSlot.taskText}`;
+        reminderBannerTask.textContent = `You scheduled ${matchingSlot.taskText} for this time. It's time to start your work.`;
       }
       if (reminderBannerTiming) {
         reminderBannerTiming.textContent = `Scheduled: ${formatMinutesTo12Hour(matchingSlot.start)} - ${formatMinutesTo12Hour(matchingSlot.end)}`;
@@ -3335,12 +3357,426 @@
     if (hasError) return;
 
     const dayData = getCurrentDayData();
-    const settingsChanged = dayData && (dayData.startMinutes !== startMins || dayData.endMinutes !== endMins);
 
-    // Apply new Starting Time and Ending Time while preserving all existing tasks
+    if (dayData) {
+      const nonEmptySaved = getSavedNonEmptySlotsWithRanges(dayData);
+      const origStart = typeof dayData.startMinutes === 'number' ? dayData.startMinutes : startMins;
+      const origEnd = typeof dayData.endMinutes === 'number' ? dayData.endMinutes : endMins;
+
+      if (nonEmptySaved.length > 0) {
+        const isShrinkingEndWithSameStart = startMins === origStart && endMins < origEnd;
+
+        if (isShrinkingEndWithSameStart) {
+          // If shrinking day Ending Time leaves saved slots outside [startMins, endMins], prompt Keep / Edit / Remove / Cancel
+          const affected = findSlotsAffectedByDayRange(dayData, startMins, endMins);
+          if (affected.length > 0) {
+            openAffectedSlotsTimeChangeDialog({
+              dateKey: selectedDateKey,
+              mode: 'dayRange',
+              newStart: startMins,
+              newEnd: endMins,
+              origStart,
+              origEnd,
+            });
+            return;
+          }
+          openFirstSavedSlotOnDay(selectedDateKey, origStart, endMins);
+          return;
+        }
+
+        // Saved slots already exist for this date: preserve all saved slots and their times unchanged,
+        // do NOT create a new empty slot, and display the FIRST previously saved slot on Next.
+        const boundsStart = Math.min(origStart, startMins);
+        const boundsEnd = Math.max(origEnd, endMins);
+        openFirstSavedSlotOnDay(selectedDateKey, boundsStart, boundsEnd);
+        return;
+      }
+    }
+
+    applyDaySettingsTimesAndOpenSlot(selectedDateKey, startMins, endMins);
+  });
+
+  function findAllConflictingSavedSlotsForInterval(dayData, startMin, endMin, excludeSlotIndex = -1) {
+    if (!dayData || typeof startMin !== 'number' || typeof endMin !== 'number') return [];
+    const saved = getSavedNonEmptySlotsWithRanges(dayData)
+      .filter(item => item.index !== excludeSlotIndex && item.slot.status !== 'CANCELLED' && item.end > item.start);
+    saved.sort((a, b) => a.start - b.start);
+    return saved.filter(item => startMin < item.end && endMin > item.start);
+  }
+
+  function findConflictingSavedSlotAtPoint(dayData, timeMinutes, excludeSlotIndex = -1) {
+    if (!dayData || typeof timeMinutes !== 'number' || isNaN(timeMinutes)) return null;
+    const saved = getSavedNonEmptySlotsWithRanges(dayData)
+      .filter(item => item.index !== excludeSlotIndex && item.slot.status !== 'CANCELLED' && item.end > item.start);
+    saved.sort((a, b) => a.start - b.start);
+    return saved.find(item => item.start <= timeMinutes && timeMinutes < item.end) || null;
+  }
+
+  function findConflictingSavedSlotForInterval(dayData, startMin, endMin, excludeSlotIndex = -1) {
+    return findAllConflictingSavedSlotsForInterval(dayData, startMin, endMin, excludeSlotIndex)[0] || null;
+  }
+
+  function findNextAvailableStartAfter(dayData, preferredMin = null, excludeSlotIndex = -1) {
+    const base = typeof preferredMin === 'number' && !isNaN(preferredMin)
+      ? preferredMin
+      : (dayData && typeof dayData.startMinutes === 'number' ? dayData.startMinutes : MIN_WORK_TIME);
+    if (!dayData) return base;
+    const saved = getSavedNonEmptySlotsWithRanges(dayData)
+      .filter(item => item.index !== excludeSlotIndex && item.slot.status !== 'CANCELLED' && item.end > item.start)
+      .sort((a, b) => a.start - b.start);
+
+    let candidate = base;
+    let moved = true;
+    while (moved) {
+      moved = false;
+      for (const item of saved) {
+        if (item.start <= candidate && candidate < item.end) {
+          candidate = item.end;
+          moved = true;
+          break;
+        }
+      }
+    }
+    return Math.min(candidate, 1435);
+  }
+
+  function openNextSlotAtStartTime(dayData, dateKey, targetStartMin) {
+    if (!dayData) return;
+    if (typeof dayData.endMinutes === 'number' && targetStartMin >= dayData.endMinutes) {
+      cleanupTrailingEmptySlots(dayData);
+      saveStorage(dateKey);
+      renderSummaryView();
+      switchView('summary');
+      return;
+    }
+
+    const existingEmptyIdx = (dayData.slots || []).findIndex(s => isSlotEmpty(s) && s.start === targetStartMin);
+    if (existingEmptyIdx !== -1) {
+      const targetEmptySlot = dayData.slots[existingEmptyIdx];
+      dayData.slots = dayData.slots.filter(s => s === targetEmptySlot || !isSlotEmpty(s));
+      dayData.slots.forEach((s, idx) => { s.id = `slot-${idx + 1}`; });
+      currentSlotIndex = dayData.slots.indexOf(targetEmptySlot);
+      saveStorage(dateKey);
+      renderSlotPage();
+      switchView('slot');
+      return;
+    }
+
+    // Remove stray empty drafts so duplicate empty slots are never accumulated
+    dayData.slots = (dayData.slots || []).filter(s => !isSlotEmpty(s));
+
+    if ((dayData.slots || []).length >= 48) {
+      if (slotRulesMessage) {
+        slotRulesMessage.textContent = "Maximum 48 slots reached for this day.";
+        slotRulesMessage.style.display = "block";
+      }
+      return;
+    }
+
+    const newSlot = {
+      id: `slot-${(dayData.slots || []).length + 1}`,
+      start: targetStartMin,
+      end: null,
+      taskText: "",
+      text: "",
+      status: "NONE",
+      markedAt: null,
+      alarmEnabled: false,
+    };
+
+    // Insert chronologically without moving or modifying any existing saved slots
+    let insertIdx = dayData.slots.findIndex((s, idx) => getEffectiveSlotStart(dayData, idx) > targetStartMin);
+    if (insertIdx === -1) insertIdx = dayData.slots.length;
+    dayData.slots.splice(insertIdx, 0, newSlot);
+    dayData.slots.forEach((s, idx) => { s.id = `slot-${idx + 1}`; });
+    currentSlotIndex = insertIdx;
+    saveStorage(dateKey);
+    renderSlotPage();
+    switchView('slot');
+  }
+
+  function openFirstSavedSlotOnDay(dateKey, boundsStart, boundsEnd) {
+    const dayData = state.days[dateKey];
+    if (!dayData) {
+      applyDaySettingsTimesAndOpenSlot(dateKey, boundsStart, boundsEnd);
+      return;
+    }
+    const validSlots = (dayData.slots || []).filter(s => !isSlotEmpty(s)).map((s, idx) => ({
+      ...s,
+      start: typeof s.start === 'number' ? s.start : getExpectedSlotStart(dayData, idx),
+      end: typeof s.end === 'number' ? s.end : null,
+      taskText: s.taskText || s.text || '',
+      text: s.taskText || s.text || '',
+      status: s.status || 'NONE',
+      markedAt: s.markedAt || null,
+    }));
+
+    if (validSlots.length === 0) {
+      applyDaySettingsTimesAndOpenSlot(dateKey, boundsStart, boundsEnd);
+      return;
+    }
+
+    dayData.startMinutes = boundsStart;
+    dayData.endMinutes = boundsEnd;
+    state.lastTimes = { startMinutes: boundsStart, endMinutes: boundsEnd };
+
+    validSlots.sort((a, b) => (typeof a.start === 'number' ? a.start : 0) - (typeof b.start === 'number' ? b.start : 0));
+    validSlots.forEach((s, idx) => { s.id = `slot-${idx + 1}`; });
+    dayData.slots = validSlots;
+
+    saveStorage(dateKey);
+    currentSlotIndex = 0;
+    renderSlotPage();
+    switchView('slot');
+  }
+
+  function applyFreeWindowSlotOnDay(dateKey, boundsStart, boundsEnd, newSlotStart) {
+    const dayData = state.days[dateKey];
+    if (!dayData) {
+      applyDaySettingsTimesAndOpenSlot(dateKey, boundsStart, boundsEnd);
+      return;
+    }
+    dayData.startMinutes = boundsStart;
+    dayData.endMinutes = boundsEnd;
+    state.lastTimes = { startMinutes: boundsStart, endMinutes: boundsEnd };
+
+    const validSlots = (dayData.slots || []).filter(s => !isSlotEmpty(s)).map((s, idx) => ({
+      ...s,
+      start: typeof s.start === 'number' ? s.start : getExpectedSlotStart(dayData, idx),
+      end: typeof s.end === 'number' ? s.end : null,
+      taskText: s.taskText || s.text || '',
+      text: s.taskText || s.text || '',
+      status: s.status || 'NONE',
+      markedAt: s.markedAt || null,
+    }));
+
+    const existingOpenAtStart = validSlots.findIndex(s => s.start === newSlotStart && isSlotEmpty(s));
+    if (existingOpenAtStart === -1) {
+      validSlots.push({
+        id: `slot-${validSlots.length + 1}`,
+        start: newSlotStart,
+        end: null,
+        taskText: '',
+        text: '',
+        status: 'NONE',
+        markedAt: null,
+        alarmEnabled: false,
+      });
+    }
+    validSlots.sort((a, b) => (typeof a.start === 'number' ? a.start : 0) - (typeof b.start === 'number' ? b.start : 0));
+    validSlots.forEach((s, idx) => { s.id = `slot-${idx + 1}`; });
+    dayData.slots = validSlots;
+
+    saveStorage(dateKey);
+    const targetIdx = dayData.slots.findIndex(s => s.start === newSlotStart && isSlotEmpty(s));
+    currentSlotIndex = targetIdx !== -1 ? targetIdx : 0;
+    renderSlotPage();
+    switchView('slot');
+  }
+
+  function closeSlotOverlapWarningDialog() {
+    if (slotOverlapWarningDialog) {
+      if (typeof slotOverlapWarningDialog.close === 'function') {
+        if (slotOverlapWarningDialog.open) slotOverlapWarningDialog.close();
+      } else {
+        slotOverlapWarningDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  function openSlotOverlapWarningDialog(ctx) {
+    if (!ctx || !Array.isArray(ctx.conflicts) || ctx.conflicts.length === 0) return;
+    pendingSlotOverlapContext = ctx;
+    const primary = ctx.conflicts[0];
+    const timeRangeList = ctx.conflicts
+      .map(c => `${formatMinutesTo12Hour(c.start)} – ${formatMinutesTo12Hour(c.end)}`)
+      .join(', ');
+    const existingNames = ctx.conflicts.map(c => c.taskText).join(', ');
+    const newTimeStr = `${formatMinutesTo12Hour(ctx.slotStart)} – ${formatMinutesTo12Hour(ctx.slotEnd)}`;
+
+    if (slotOverlapWarningMessage) {
+      slotOverlapWarningMessage.textContent = ctx.conflicts.length === 1
+        ? `A work is already scheduled at ${formatMinutesTo12Hour(primary.start)} – ${formatMinutesTo12Hour(primary.end)}.`
+        : `Work is already scheduled at ${timeRangeList}.`;
+    }
+    if (slotOverlapExistingLine) {
+      slotOverlapExistingLine.textContent = `Existing Work: ${existingNames}`;
+    }
+    if (slotOverlapNewLine) {
+      slotOverlapNewLine.textContent = `New Work: ${ctx.newWorkName} (${newTimeStr})`;
+    }
+    if (slotOverlapWarningDialog) {
+      if (typeof slotOverlapWarningDialog.showModal === 'function') {
+        if (!slotOverlapWarningDialog.open) slotOverlapWarningDialog.showModal();
+      } else {
+        slotOverlapWarningDialog.setAttribute('open', '');
+      }
+    }
+  }
+
+  function handleSlotOverlapCancelExistingAndAddNew() {
+    const ctx = pendingSlotOverlapContext;
+    pendingSlotOverlapContext = null;
+    closeSlotOverlapWarningDialog();
+    if (!ctx) return;
+
+    const dayData = state.days[ctx.dateKey];
+    if (!dayData || !Array.isArray(dayData.slots)) return;
+
+    // Option 1: Cancel ONLY the previously saved conflicting work(s); save new work; next slot follows new work's Finished By time
+    const conflictIds = new Set(ctx.conflicts.map(c => c.slot));
+    dayData.slots.forEach((s) => {
+      if (conflictIds.has(s)) {
+        s.status = 'CANCELLED';
+        s.markedAt = Date.now();
+      }
+    });
+
+    const newSlot = dayData.slots[ctx.slotIndex];
+    if (newSlot) {
+      newSlot.start = ctx.slotStart;
+      newSlot.end = ctx.slotEnd;
+    }
+
+    // Remove empty trailing drafts so clean order is maintained, preserve all non-conflicting slots
+    dayData.slots = dayData.slots.filter((s, idx) => idx === ctx.slotIndex || !isSlotEmpty(s));
+    dayData.slots.sort((a, b) => (typeof a.start === 'number' ? a.start : 0) - (typeof b.start === 'number' ? b.start : 0));
+    dayData.slots.forEach((s, idx) => { s.id = `slot-${idx + 1}`; });
+
+    const newSlotIdx = dayData.slots.indexOf(newSlot);
+    saveStorage(ctx.dateKey);
+
+    if (ctx.slotEnd >= dayData.endMinutes) {
+      renderSummaryView();
+      switchView('summary');
+      return;
+    }
+
+    const nextStart = findNextAvailableStartAfter(dayData, ctx.slotEnd, newSlotIdx);
+    openNextSlotAtStartTime(dayData, ctx.dateKey, nextStart);
+  }
+
+  function handleSlotOverlapKeepBothAndAddNew() {
+    const ctx = pendingSlotOverlapContext;
+    pendingSlotOverlapContext = null;
+    closeSlotOverlapWarningDialog();
+    if (!ctx) return;
+
+    const dayData = state.days[ctx.dateKey];
+    if (!dayData || !Array.isArray(dayData.slots)) return;
+
+    // Option 2: Keep previously saved work unchanged AND save new work at selected time; next slot follows remaining saved finish time
+    const newSlot = dayData.slots[ctx.slotIndex];
+    if (newSlot) {
+      newSlot.start = ctx.slotStart;
+      newSlot.end = ctx.slotEnd;
+    }
+
+    dayData.slots = dayData.slots.filter((s, idx) => idx === ctx.slotIndex || !isSlotEmpty(s));
+    dayData.slots.sort((a, b) => (typeof a.start === 'number' ? a.start : 0) - (typeof b.start === 'number' ? b.start : 0));
+    dayData.slots.forEach((s, idx) => { s.id = `slot-${idx + 1}`; });
+    saveStorage(ctx.dateKey);
+
+    const nextAvailable = findNextAvailableStartAfter(dayData, ctx.slotEnd);
+    if (typeof dayData.endMinutes === 'number' && nextAvailable >= dayData.endMinutes) {
+      renderSummaryView();
+      switchView('summary');
+      return;
+    }
+    openNextSlotAtStartTime(dayData, ctx.dateKey, nextAvailable);
+  }
+
+  function handleSlotOverlapCancelNewWork() {
+    const ctx = pendingSlotOverlapContext;
+    pendingSlotOverlapContext = null;
+    closeSlotOverlapWarningDialog();
+    if (!ctx) return;
+
+    const dayData = state.days[ctx.dateKey];
+    if (!dayData || !Array.isArray(dayData.slots)) return;
+
+    // Option 3: Cancel ONLY the new work being created; keep existing saved work unchanged; next slot starts at existing work's Finished By time
+    if (!ctx.wasEmpty && typeof ctx.origEnd === 'number' && dayData.slots[ctx.slotIndex]) {
+      dayData.slots[ctx.slotIndex].start = ctx.origStart;
+      dayData.slots[ctx.slotIndex].end = ctx.origEnd;
+    } else if (dayData.slots[ctx.slotIndex]) {
+      dayData.slots.splice(ctx.slotIndex, 1);
+    }
+    dayData.slots = dayData.slots.filter(s => !isSlotEmpty(s));
+    dayData.slots.sort((a, b) => (typeof a.start === 'number' ? a.start : 0) - (typeof b.start === 'number' ? b.start : 0));
+    dayData.slots.forEach((s, idx) => { s.id = `slot-${idx + 1}`; });
+    saveStorage(ctx.dateKey);
+
+    const maxConflictEnd = Math.max(...ctx.conflicts.map(c => c.end));
+    const nextStartAfterExisting = findNextAvailableStartAfter(dayData, maxConflictEnd);
+
+    if (typeof dayData.endMinutes === 'number' && nextStartAfterExisting >= dayData.endMinutes) {
+      if (dayData.slots.length > 0) {
+        renderSummaryView();
+        switchView('summary');
+      } else {
+        initSettingsView();
+        switchView('settings');
+      }
+      return;
+    }
+
+    openNextSlotAtStartTime(dayData, ctx.dateKey, nextStartAfterExisting);
+  }
+
+  if (slotOverlapOptCancelExistingBtn) {
+    slotOverlapOptCancelExistingBtn.addEventListener('click', handleSlotOverlapCancelExistingAndAddNew);
+  }
+  if (slotOverlapOptKeepBothBtn) {
+    slotOverlapOptKeepBothBtn.addEventListener('click', handleSlotOverlapKeepBothAndAddNew);
+  }
+  if (slotOverlapOptCancelNewBtn) {
+    slotOverlapOptCancelNewBtn.addEventListener('click', handleSlotOverlapCancelNewWork);
+  }
+  if (slotOverlapWarningDialog) {
+    slotOverlapWarningDialog.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      handleSlotOverlapCancelNewWork();
+    });
+  }
+
+  function getSavedNonEmptySlotsWithRanges(dayData) {
+    if (!dayData || !Array.isArray(dayData.slots)) return [];
+    const list = [];
+    dayData.slots.forEach((s, index) => {
+      if (!s || isSlotEmpty(s)) return;
+      const taskText = (typeof s.taskText === 'string' ? s.taskText : (s.text || '')).trim();
+      const sStart = getEffectiveSlotStart(dayData, index);
+      const sEnd = typeof s.end === 'number' && !isNaN(s.end) ? s.end : null;
+      if (!taskText && sEnd === null) return;
+      list.push({
+        index,
+        slot: s,
+        start: sStart,
+        end: sEnd !== null ? sEnd : sStart,
+        taskText: taskText || '(Untitled work)',
+      });
+    });
+    return list;
+  }
+
+  function findSlotsAffectedByDayRange(dayData, newStart, newEnd) {
+    return getSavedNonEmptySlotsWithRanges(dayData).filter((item) => {
+      return item.start < newStart || item.end > newEnd;
+    });
+  }
+
+  function findSlotsAffectedBySlotEnd(dayData, slotIndex, newEnd) {
+    if (!dayData || !Array.isArray(dayData.slots)) return [];
+    return getSavedNonEmptySlotsWithRanges(dayData).filter((item) => {
+      return item.index > slotIndex && item.start < newEnd;
+    });
+  }
+
+  function applyDaySettingsTimesAndOpenSlot(dateKey, startMins, endMins) {
     state.lastTimes = { startMinutes: startMins, endMinutes: endMins };
-    if (!state.days[selectedDateKey]) {
-      state.days[selectedDateKey] = {
+    if (!state.days[dateKey]) {
+      state.days[dateKey] = {
         startMinutes: startMins,
         endMinutes: endMins,
         slots: [
@@ -3356,16 +3792,14 @@
         ],
       };
     } else {
-      state.days[selectedDateKey].startMinutes = startMins;
-      state.days[selectedDateKey].endMinutes = endMins;
+      state.days[dateKey].startMinutes = startMins;
+      state.days[dateKey].endMinutes = endMins;
 
-      // Filter and preserve all existing valid tasks
-      const existingSlots = state.days[selectedDateKey].slots || [];
+      const existingSlots = state.days[dateKey].slots || [];
       const validSlots = existingSlots.filter(s => !isSlotEmpty(s));
 
       if (validSlots.length === 0) {
-        // No saved tasks exist yet: create first empty slot starting at new start time
-        state.days[selectedDateKey].slots = [
+        state.days[dateKey].slots = [
           {
             id: "slot-1",
             start: startMins,
@@ -3377,10 +3811,9 @@
           },
         ];
       } else {
-        // Previously saved tasks exist: PRESERVE ALL OF THEM exactly with original timings & status
-        const preservedSlots = validSlots.map(s => ({
+        const preservedSlots = validSlots.map((s, idx) => ({
           ...s,
-          start: typeof s.start === "number" ? s.start : null,
+          start: typeof s.start === "number" ? s.start : getExpectedSlotStart(state.days[dateKey], idx),
           end: typeof s.end === "number" ? s.end : null,
           taskText: s.taskText || s.text || "",
           text: s.taskText || s.text || "",
@@ -3388,17 +3821,14 @@
           markedAt: s.markedAt || null,
         }));
 
-        // Sort existing preserved tasks chronologically
         preservedSlots.sort((a, b) => {
           const aStart = typeof a.start === "number" ? a.start : 0;
           const bStart = typeof b.start === "number" ? b.start : 0;
           return aStart - bStart;
         });
 
-        // Determine if an open slot is needed at the new start timing
         const hasSlotAtNewStart = preservedSlots.some(s => s.start === startMins);
         if (!hasSlotAtNewStart) {
-          // Add a new slot based on the newly selected timing so the user can plan from it
           preservedSlots.push({
             id: `slot-${preservedSlots.length + 1}`,
             start: startMins,
@@ -3413,24 +3843,42 @@
             const bStart = typeof b.start === "number" ? b.start : 0;
             return aStart - bStart;
           });
+        } else {
+          // If all existing saved slots end before endMins and no open trailing slot exists yet, open the next available slot
+          const lastSaved = preservedSlots[preservedSlots.length - 1];
+          const lastEnd = lastSaved && typeof lastSaved.end === 'number' && !isNaN(lastSaved.end) ? lastSaved.end : null;
+          const hasAnyOpenSlot = preservedSlots.some(s => isSlotEmpty(s));
+          if (!hasAnyOpenSlot && lastEnd !== null && lastEnd + MIN_SLOT_DURATION <= endMins) {
+            preservedSlots.push({
+              id: `slot-${preservedSlots.length + 1}`,
+              start: lastEnd,
+              end: null,
+              taskText: "",
+              text: "",
+              status: "NONE",
+              markedAt: null,
+            });
+          }
         }
 
-        // Re-assign stable IDs
         preservedSlots.forEach((s, idx) => {
           s.id = `slot-${idx + 1}`;
         });
 
-        state.days[selectedDateKey].slots = preservedSlots;
+        state.days[dateKey].slots = preservedSlots;
       }
     }
-    saveStorage(selectedDateKey);
 
-    // Navigate to the first unfinished slot, or slot at new start time
-    const existingDay = state.days[selectedDateKey];
+    saveStorage(dateKey);
+
+    const existingDay = state.days[dateKey];
     if (existingDay && Array.isArray(existingDay.slots) && existingDay.slots.length > 0) {
       const idxAtNewStart = existingDay.slots.findIndex(s => s.start === startMins && isSlotEmpty(s));
+      const idxFirstOpen = existingDay.slots.findIndex(s => isSlotEmpty(s));
       if (idxAtNewStart !== -1) {
         currentSlotIndex = idxAtNewStart;
+      } else if (idxFirstOpen !== -1) {
+        currentSlotIndex = idxFirstOpen;
       } else {
         currentSlotIndex = getFirstUnfinishedSlotIndex(existingDay);
       }
@@ -3439,7 +3887,227 @@
     }
     renderSlotPage();
     switchView('slot');
-  });
+  }
+
+  function closeAffectedSlotsTimeChangeDialog() {
+    if (settingsRemoveConfirmBox) {
+      settingsRemoveConfirmBox.style.display = 'none';
+    }
+    if (settingsConfirmDialog) {
+      if (typeof settingsConfirmDialog.close === 'function') {
+        if (settingsConfirmDialog.open) settingsConfirmDialog.close();
+      } else {
+        settingsConfirmDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  function getCurrentAffectedListForPending(ctx) {
+    if (!ctx) return [];
+    const dayData = state.days[ctx.dateKey];
+    if (!dayData) return [];
+    if (ctx.mode === 'slotEnd') {
+      return findSlotsAffectedBySlotEnd(dayData, ctx.slotIndex, ctx.newEnd);
+    }
+    return findSlotsAffectedByDayRange(dayData, ctx.newStart, ctx.newEnd);
+  }
+
+  function renderAffectedSlotsTimeChangeDialog() {
+    if (!pendingTimeChangeAffected || !settingsAffectedSlotsList) return;
+    const affected = getCurrentAffectedListForPending(pendingTimeChangeAffected);
+    pendingTimeChangeAffected.affectedSlots = affected;
+
+    if (affected.length === 0) {
+      const resolved = pendingTimeChangeAffected;
+      pendingTimeChangeAffected = null;
+      closeAffectedSlotsTimeChangeDialog();
+      if (resolved.mode === 'dayRange') {
+        applyDaySettingsTimesAndOpenSlot(resolved.dateKey, resolved.newStart, resolved.newEnd);
+      } else if (resolved.mode === 'slotEnd') {
+        const dayData = state.days[resolved.dateKey];
+        if (dayData && dayData.slots[resolved.slotIndex]) {
+          dayData.slots[resolved.slotIndex].end = resolved.newEnd;
+          saveStorage(resolved.dateKey);
+          renderSlotPage();
+        }
+      }
+      return;
+    }
+
+    const validSelected = affected.some(a => a.index === pendingTimeChangeAffected.selectedSlotIndex);
+    if (!validSelected) {
+      pendingTimeChangeAffected.selectedSlotIndex = affected[0].index;
+    }
+
+    if (settingsAffectedTitle) {
+      settingsAffectedTitle.textContent = pendingTimeChangeAffected.mode === 'slotEnd'
+        ? 'Existing Work Overlaps New End Time'
+        : 'Existing Work Outside New Time Range';
+    }
+    if (settingsAffectedDesc) {
+      settingsAffectedDesc.textContent = affected.length === 1
+        ? 'This saved slot falls outside the newly selected time. Do you still want to keep this work, edit it, or remove it?'
+        : `These ${affected.length} saved slots fall outside the newly selected time. Do you still want to keep this work, edit a slot, or remove a slot?`;
+    }
+
+    if (settingsRemoveConfirmBox) {
+      settingsRemoveConfirmBox.style.display = 'none';
+    }
+
+    settingsAffectedSlotsList.innerHTML = '';
+    affected.forEach((item) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isSelected = item.index === pendingTimeChangeAffected.selectedSlotIndex;
+      btn.className = 'voice-slot-picker-btn';
+      if (isSelected) {
+        btn.style.borderColor = '#db2777';
+        btn.style.boxShadow = '0 0 0 2px rgba(219, 39, 119, 0.2)';
+      }
+
+      const timeDiv = document.createElement('div');
+      timeDiv.className = 'voice-slot-picker-time';
+      timeDiv.textContent = `Slot ${item.index + 1}: ${formatMinutesTo12Hour(item.start)} – ${formatMinutesTo12Hour(item.end)}`;
+
+      const taskDiv = document.createElement('div');
+      taskDiv.className = 'voice-slot-picker-task';
+      taskDiv.textContent = item.taskText;
+
+      btn.appendChild(timeDiv);
+      btn.appendChild(taskDiv);
+      btn.addEventListener('click', () => {
+        pendingTimeChangeAffected.selectedSlotIndex = item.index;
+        renderAffectedSlotsTimeChangeDialog();
+      });
+
+      settingsAffectedSlotsList.appendChild(btn);
+    });
+
+    if (settingsConfirmDialog) {
+      if (typeof settingsConfirmDialog.showModal === 'function') {
+        if (!settingsConfirmDialog.open) settingsConfirmDialog.showModal();
+      } else {
+        settingsConfirmDialog.setAttribute('open', '');
+      }
+    }
+  }
+
+  function openAffectedSlotsTimeChangeDialog(ctx) {
+    pendingTimeChangeAffected = {
+      ...ctx,
+      affectedSlots: [],
+      selectedSlotIndex: null,
+    };
+    renderAffectedSlotsTimeChangeDialog();
+  }
+
+  if (settingsDialogCancel) {
+    settingsDialogCancel.addEventListener('click', () => {
+      const ctx = pendingTimeChangeAffected;
+      pendingTimeChangeAffected = null;
+      closeAffectedSlotsTimeChangeDialog();
+      if (!ctx) return;
+      const dayData = state.days[ctx.dateKey];
+      if (!dayData) return;
+      if (ctx.mode === 'dayRange') {
+        startInput.value = formatMinutesTo12Hour(ctx.origStart);
+        endInput.value = formatMinutesTo12Hour(ctx.origEnd);
+      } else if (ctx.mode === 'slotEnd' && dayData.slots[ctx.slotIndex]) {
+        dayData.slots[ctx.slotIndex].end = ctx.origEnd;
+        if (slotEndSelect) {
+          slotEndSelect.value = (typeof ctx.origEnd === 'number' && !isNaN(ctx.origEnd)) ? String(ctx.origEnd) : '';
+        }
+        updateSlotValidationUI();
+      }
+    });
+  }
+
+  if (settingsConfirmDialog) {
+    settingsConfirmDialog.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      if (settingsDialogCancel) settingsDialogCancel.click();
+    });
+  }
+
+  if (settingsAffectedKeepBtn) {
+    settingsAffectedKeepBtn.addEventListener('click', () => {
+      const ctx = pendingTimeChangeAffected;
+      pendingTimeChangeAffected = null;
+      closeAffectedSlotsTimeChangeDialog();
+      if (!ctx) return;
+      const dayData = state.days[ctx.dateKey];
+      if (!dayData) return;
+
+      if (ctx.mode === 'dayRange') {
+        const savedAll = getSavedNonEmptySlotsWithRanges(dayData);
+        let keptStart = ctx.newStart;
+        let keptEnd = ctx.newEnd;
+        savedAll.forEach((s) => {
+          if (s.start < keptStart) keptStart = s.start;
+          if (s.end > keptEnd) keptEnd = s.end;
+        });
+        if (startInput) startInput.value = formatMinutesTo12Hour(keptStart);
+        if (endInput) endInput.value = formatMinutesTo12Hour(keptEnd);
+        openFirstSavedSlotOnDay(ctx.dateKey, keptStart, keptEnd);
+      } else if (ctx.mode === 'slotEnd' && dayData.slots[ctx.slotIndex]) {
+        // Keep overlapped later existing slots untouched; restore current slot's non-conflicting end time
+        dayData.slots[ctx.slotIndex].end = ctx.origEnd;
+        saveStorage(ctx.dateKey);
+        renderSlotPage();
+      }
+    });
+  }
+
+  if (settingsAffectedEditBtn) {
+    settingsAffectedEditBtn.addEventListener('click', () => {
+      if (!pendingTimeChangeAffected) return;
+      const targetIdx = pendingTimeChangeAffected.selectedSlotIndex;
+      if (typeof targetIdx !== 'number') return;
+      pendingAffectedSlotEditContext = { ...pendingTimeChangeAffected };
+      closeAffectedSlotsTimeChangeDialog();
+      openEditSlotModal(targetIdx, pendingTimeChangeAffected.dateKey);
+    });
+  }
+
+  if (settingsAffectedRemoveBtn) {
+    settingsAffectedRemoveBtn.addEventListener('click', () => {
+      if (!pendingTimeChangeAffected) return;
+      const affected = getCurrentAffectedListForPending(pendingTimeChangeAffected);
+      const selectedItem = affected.find(a => a.index === pendingTimeChangeAffected.selectedSlotIndex) || affected[0];
+      if (!selectedItem || !settingsRemoveConfirmBox || !settingsRemoveConfirmText) return;
+      pendingTimeChangeAffected.selectedSlotIndex = selectedItem.index;
+      settingsRemoveConfirmText.textContent = `Delete "${selectedItem.taskText}" (${formatMinutesTo12Hour(selectedItem.start)} – ${formatMinutesTo12Hour(selectedItem.end)})? All other saved tasks will stay unchanged.`;
+      settingsRemoveConfirmBox.style.display = 'block';
+    });
+  }
+
+  if (settingsRemoveConfirmBackBtn) {
+    settingsRemoveConfirmBackBtn.addEventListener('click', () => {
+      if (settingsRemoveConfirmBox) {
+        settingsRemoveConfirmBox.style.display = 'none';
+      }
+    });
+  }
+
+  if (settingsRemoveConfirmYesBtn) {
+    settingsRemoveConfirmYesBtn.addEventListener('click', () => {
+      if (!pendingTimeChangeAffected) return;
+      const ctx = pendingTimeChangeAffected;
+      const dayData = state.days[ctx.dateKey];
+      const idxToRemove = ctx.selectedSlotIndex;
+      if (dayData && Array.isArray(dayData.slots) && typeof idxToRemove === 'number' && dayData.slots[idxToRemove]) {
+        dayData.slots.splice(idxToRemove, 1);
+        dayData.slots.forEach((s, i) => {
+          s.id = `slot-${i + 1}`;
+        });
+        saveStorage(ctx.dateKey);
+      }
+      if (settingsRemoveConfirmBox) {
+        settingsRemoveConfirmBox.style.display = 'none';
+      }
+      renderAffectedSlotsTimeChangeDialog();
+    });
+  }
 
   // Conflict confirmation buttons logic
   if (conflictKeepBtn) {
@@ -3483,49 +4151,6 @@
     });
   }
 
-  settingsDialogCancel.addEventListener('click', () => {
-    settingsConfirmDialog.close();
-    unconfirmedSettingsChange = null;
-  });
-
-  settingsDialogContinue.addEventListener('click', () => {
-    if (!unconfirmedSettingsChange) return;
-    const { startMinutes: newStart, endMinutes: newEnd } = unconfirmedSettingsChange;
-    state.lastTimes = { startMinutes: newStart, endMinutes: newEnd };
-
-    const dayData = getCurrentDayData();
-    if (dayData) {
-      dayData.startMinutes = newStart;
-      dayData.endMinutes = newEnd;
-      // Continue removes only the slots that are outside. Nothing else is cleared.
-      dayData.slots = (dayData.slots || []).filter(s => {
-        if (isSlotEmpty(s)) return false;
-        const outStart = typeof s.start === "number" && s.start < newStart;
-        const outEnd = typeof s.end === "number" && s.end > newEnd;
-        return !(outStart || outEnd);
-      });
-
-      if (dayData.slots.length === 0) {
-        dayData.slots = [
-          {
-            id: "slot-1",
-            start: newStart,
-            end: null,
-            taskText: "",
-            status: "NONE",
-            markedAt: null,
-          },
-        ];
-      }
-    }
-    saveStorage(selectedDateKey);
-    settingsConfirmDialog.close();
-    unconfirmedSettingsChange = null;
-    currentSlotIndex = 0;
-    renderSlotPage();
-    switchView('slot');
-  });
-
   // --- SLOT VIEW LOGIC ---
   function renderSlotPage() {
     const dayData = getCurrentDayData();
@@ -3551,6 +4176,8 @@
     const slot = dayData.slots[currentSlotIndex];
     if (!slot) return;
 
+    const wasSlotEmptyOnLoad = isSlotEmpty(slot);
+
     // 1. "Slot N" and the selected date.
     slotBadge.textContent = `Slot ${currentSlotIndex + 1}`;
     const selectedObj = parseLocalDateKey(selectedDateKey);
@@ -3563,6 +4190,14 @@
       effectiveStart = getExpectedSlotStart(dayData, currentSlotIndex);
       slot.start = effectiveStart;
     }
+
+    renderedSlotSnapshot = {
+      dateKey: selectedDateKey,
+      slotIndex: currentSlotIndex,
+      wasEmpty: wasSlotEmptyOnLoad,
+      origStart: effectiveStart,
+      origEnd: typeof slot.end === "number" && !isNaN(slot.end) ? slot.end : null,
+    };
     if (slotLegacyNotice) {
       slotLegacyNotice.style.display = "none";
     }
@@ -3683,7 +4318,9 @@
 
     const hasChosenEnd = Boolean(slotEndSelect.value);
     const isEndValid = Boolean(hasChosenEnd && !error);
-    const isLastSlot = isEndValid && isLastSlotOfDay(slot, dayData);
+    const hasNextExistingSlot = Array.isArray(dayData.slots)
+      && dayData.slots.slice(currentSlotIndex + 1).some(s => !isSlotEmpty(s));
+    const isLastSlot = isEndValid && isLastSlotOfDay(slot, dayData) && !hasNextExistingSlot;
 
     // Forward button is disabled until the slot has a valid Finished By
     if (slotNextBtn) {
@@ -3710,25 +4347,26 @@
     if (!dayData || !dayData.slots[currentSlotIndex]) return;
 
     const slot = dayData.slots[currentSlotIndex];
-    const laterSlotsExist = dayData.slots.length > currentSlotIndex + 1;
+    slot.end = newEndMinutes;
+    const slotStart = getEffectiveSlotStart(dayData, currentSlotIndex);
+    const overlapsSaved = newEndMinutes !== null
+      && findAllConflictingSavedSlotsForInterval(dayData, slotStart, newEndMinutes, currentSlotIndex).length > 0;
 
-    // Check if changing End time impacts later slots
-    if (laterSlotsExist) {
-      const savedEnd = slot.end;
-      durationChangeConfirm = {
-        slotIndex: currentSlotIndex,
-        newEndMinutes,
-        savedEndMinutes: savedEnd,
-      };
-      if (durationConfirmDialog) {
-        durationConfirmDialog.showModal();
+    // If adjacent next slot is an empty draft and no overlap exists, keep its Start synced cleanly
+    const nextSlot = dayData.slots[currentSlotIndex + 1];
+    if (!overlapsSaved && nextSlot && isSlotEmpty(nextSlot)) {
+      if (newEndMinutes !== null && newEndMinutes < dayData.endMinutes) {
+        nextSlot.start = newEndMinutes;
+      } else if (newEndMinutes === dayData.endMinutes) {
+        cleanupTrailingEmptySlots(dayData);
       }
-    } else {
-      slot.end = newEndMinutes;
-      updateSlotValidationUI();
-      if (textSaveDebounceTimer) {
-        clearTimeout(textSaveDebounceTimer);
-      }
+    }
+    updateSlotValidationUI();
+    if (textSaveDebounceTimer) {
+      clearTimeout(textSaveDebounceTimer);
+      textSaveDebounceTimer = null;
+    }
+    if (!overlapsSaved) {
       textSaveDebounceTimer = setTimeout(() => {
         textSaveDebounceTimer = null;
         saveStorage(selectedDateKey);
@@ -3739,15 +4377,6 @@
   if (durationDialogCancel) {
     durationDialogCancel.addEventListener('click', () => {
       if (durationConfirmDialog) durationConfirmDialog.close();
-      if (durationChangeConfirm) {
-        const dayData = getCurrentDayData();
-        if (dayData && dayData.slots[durationChangeConfirm.slotIndex]) {
-          const slot = dayData.slots[durationChangeConfirm.slotIndex];
-          slot.end = durationChangeConfirm.savedEndMinutes;
-          slotEndSelect.value = (typeof slot.end === "number" && !isNaN(slot.end)) ? String(slot.end) : "";
-          updateSlotValidationUI();
-        }
-      }
       durationChangeConfirm = null;
     });
   }
@@ -3755,16 +4384,6 @@
   if (durationDialogContinue) {
     durationDialogContinue.addEventListener('click', () => {
       if (durationConfirmDialog) durationConfirmDialog.close();
-      if (durationChangeConfirm) {
-        const dayData = getCurrentDayData();
-        if (dayData) {
-          const { slotIndex, newEndMinutes } = durationChangeConfirm;
-          dayData.slots = dayData.slots.slice(0, slotIndex + 1);
-          dayData.slots[slotIndex].end = newEndMinutes;
-          saveStorage(selectedDateKey);
-          renderSlotPage();
-        }
-      }
       durationChangeConfirm = null;
     });
   }
@@ -3775,23 +4394,7 @@
 
     const val = slotEndSelect.value;
     const endMinutes = val ? parseInt(val, 10) : null;
-    const slot = dayData.slots[currentSlotIndex];
-
-    const laterSlotsExist = dayData.slots.length > currentSlotIndex + 1;
-    if (laterSlotsExist && endMinutes !== null) {
-      handleSlotEndTimeChange(endMinutes);
-    } else {
-      slot.end = endMinutes;
-      updateSlotValidationUI();
-
-      if (textSaveDebounceTimer) {
-        clearTimeout(textSaveDebounceTimer);
-      }
-      textSaveDebounceTimer = setTimeout(() => {
-        textSaveDebounceTimer = null;
-        saveStorage(selectedDateKey);
-      }, 600);
-    }
+    handleSlotEndTimeChange(endMinutes);
   });
 
   if (slotEndSelect) {
@@ -3821,16 +4424,32 @@
     clearSummarySaveMessage();
     const dayData = getCurrentDayData();
     if (dayData && dayData.slots[currentSlotIndex]) {
-      dayData.slots[currentSlotIndex].taskText = slotTaskInput.value;
-      dayData.slots[currentSlotIndex].text = slotTaskInput.value;
+      const curSlot = dayData.slots[currentSlotIndex];
+      curSlot.taskText = slotTaskInput.value;
+      curSlot.text = slotTaskInput.value;
 
       if (textSaveDebounceTimer) {
         clearTimeout(textSaveDebounceTimer);
-      }
-      textSaveDebounceTimer = setTimeout(() => {
         textSaveDebounceTimer = null;
-        saveStorage(selectedDateKey);
-      }, 600);
+      }
+      const slotStart = getEffectiveSlotStart(dayData, currentSlotIndex);
+      const isUnchangedSavedTime = Boolean(
+        renderedSlotSnapshot
+        && renderedSlotSnapshot.dateKey === selectedDateKey
+        && renderedSlotSnapshot.slotIndex === currentSlotIndex
+        && !renderedSlotSnapshot.wasEmpty
+        && renderedSlotSnapshot.origStart === slotStart
+        && renderedSlotSnapshot.origEnd === curSlot.end
+      );
+      const overlapsSaved = !isUnchangedSavedTime
+        && typeof curSlot.end === 'number' && !isNaN(curSlot.end)
+        && findAllConflictingSavedSlotsForInterval(dayData, slotStart, curSlot.end, currentSlotIndex).length > 0;
+      if (!overlapsSaved) {
+        textSaveDebounceTimer = setTimeout(() => {
+          textSaveDebounceTimer = null;
+          saveStorage(selectedDateKey);
+        }, 600);
+      }
     }
   });
 
@@ -3915,9 +4534,13 @@
   });
 
   slotNextBtn.addEventListener('click', () => {
-    flushPendingDebouncedSave();
     const dayData = getCurrentDayData();
     if (!dayData) return;
+
+    if (textSaveDebounceTimer) {
+      clearTimeout(textSaveDebounceTimer);
+      textSaveDebounceTimer = null;
+    }
 
     const slot = dayData.slots[currentSlotIndex];
     const validationError = getSlotValidationError(slot, currentSlotIndex, dayData.slots, dayData.startMinutes, dayData.endMinutes);
@@ -3926,8 +4549,57 @@
       return;
     }
 
-    // If this slot's End time EQUALS the day's Ending Time: Next saves the slot and opens the SUMMARY page
-    if (slot.end === dayData.endMinutes) {
+    const slotStart = getEffectiveSlotStart(dayData, currentSlotIndex);
+    const slotEnd = slot.end;
+    const newWorkName = (slot.taskText || slot.text || '').trim() || '(Untitled work)';
+    const isSameLoadedSlot = Boolean(
+      renderedSlotSnapshot
+      && renderedSlotSnapshot.dateKey === selectedDateKey
+      && renderedSlotSnapshot.slotIndex === currentSlotIndex
+    );
+    const isGenuinelyNewOrTimeEdited = !isSameLoadedSlot
+      || renderedSlotSnapshot.wasEmpty
+      || renderedSlotSnapshot.origEnd === null
+      || renderedSlotSnapshot.origStart !== slotStart
+      || renderedSlotSnapshot.origEnd !== slotEnd;
+
+    if (isGenuinelyNewOrTimeEdited) {
+      const conflicts = findAllConflictingSavedSlotsForInterval(dayData, slotStart, slotEnd, currentSlotIndex);
+
+      // Show confirmation dialog ONLY when an actual overlap with previously saved active work occurs
+      if (conflicts.length > 0) {
+        openSlotOverlapWarningDialog({
+          dateKey: selectedDateKey,
+          slotIndex: currentSlotIndex,
+          slotStart,
+          slotEnd,
+          newWorkName,
+          conflicts,
+          wasEmpty: !isSameLoadedSlot || renderedSlotSnapshot.wasEmpty,
+          origStart: isSameLoadedSlot ? renderedSlotSnapshot.origStart : slotStart,
+          origEnd: isSameLoadedSlot ? renderedSlotSnapshot.origEnd : null,
+        });
+        return;
+      }
+    }
+
+    // No conflict: save current slot safely without moving or altering any existing saved slots
+    saveStorage(selectedDateKey);
+
+    // If there is another previously saved slot after the current slot, navigate directly to it in order
+    // without creating any duplicate or empty slots.
+    const nextSavedIdx = dayData.slots.findIndex((s, idx) => idx > currentSlotIndex && !isSlotEmpty(s));
+    if (nextSavedIdx !== -1) {
+      dayData.slots = dayData.slots.filter((s, idx) => idx <= currentSlotIndex || !isSlotEmpty(s));
+      dayData.slots.forEach((s, idx) => { s.id = `slot-${idx + 1}`; });
+      currentSlotIndex = currentSlotIndex + 1;
+      saveStorage(selectedDateKey);
+      renderSlotPage();
+      return;
+    }
+
+    // If this slot's End time EQUALS the day's Ending Time: Finish saves and opens the SUMMARY page
+    if (slotEnd >= dayData.endMinutes) {
       cleanupTrailingEmptySlots(dayData);
       saveStorage(selectedDateKey);
       renderSummaryView();
@@ -3935,33 +4607,9 @@
       return;
     }
 
-    // If this slot's End time is LESS than the day's Ending Time:
-    const nextIndex = currentSlotIndex + 1;
-    if (nextIndex < dayData.slots.length) {
-      currentSlotIndex = nextIndex;
-      renderSlotPage();
-    } else {
-      // Next on the last slot creates a new empty slot whose Start time is this slot's End time and opens it
-      if (dayData.slots.length >= 48) {
-        slotRulesMessage.textContent = "Maximum 48 slots reached for this day.";
-        slotRulesMessage.style.display = "block";
-        return;
-      }
-      const newSlot = {
-        id: `slot-${nextIndex + 1}`,
-        start: slot.end,
-        end: null,
-        taskText: "",
-        text: "",
-        status: "NONE",
-        markedAt: null,
-        alarmEnabled: false,
-      };
-      dayData.slots.push(newSlot);
-      currentSlotIndex = nextIndex;
-      saveStorage(selectedDateKey);
-      renderSlotPage();
-    }
+    // Genuinely new slot after all saved slots: next Starting Time follows Finished By time
+    const nextStart = findNextAvailableStartAfter(dayData, slotEnd);
+    openNextSlotAtStartTime(dayData, selectedDateKey, nextStart);
   });
 
   function formatMarkedAtMessage(status, markedAt, planDateKey) {
@@ -4185,7 +4833,7 @@
       `;
       editBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        openEditSlotModal(slotIndex);
+        openEditSlotModal(slotNumber - 1);
       });
 
       // 2. Status Buttons: ✓ Completed and Cancel
@@ -4400,6 +5048,12 @@
         summaryEditSlotDialog.removeAttribute("open");
       }
     }
+    if (pendingAffectedSlotEditContext) {
+      const pausedCtx = pendingAffectedSlotEditContext;
+      pendingAffectedSlotEditContext = null;
+      pendingTimeChangeAffected = pausedCtx;
+      renderAffectedSlotsTimeChangeDialog();
+    }
   }
 
   if (summaryEditSlotDialog) {
@@ -4484,28 +5138,37 @@
       targetSlot.taskText = newTaskText;
       targetSlot.text = newTaskText;
 
-      // If editing slot 0, update day's startMinutes if start changed
-      if (idx === 0) {
+      const wasFromAffectedDialog = Boolean(pendingAffectedSlotEditContext);
+      if (wasFromAffectedDialog) {
+        dayData.slots.sort((a, b) => {
+          const aStart = typeof a.start === "number" ? a.start : 0;
+          const bStart = typeof b.start === "number" ? b.start : 0;
+          return aStart - bStart;
+        });
+        dayData.slots.forEach((s, sIdx) => {
+          s.id = `slot-${sIdx + 1}`;
+        });
+        saveStorage(editDateKey);
+        const resumedCtx = pendingAffectedSlotEditContext;
+        pendingAffectedSlotEditContext = null;
+        closeEditSlotModal();
+        pendingTimeChangeAffected = resumedCtx;
+        renderAffectedSlotsTimeChangeDialog();
+        return;
+      }
+
+      // Update day's outer bounds only if needed, without changing any other saved slot's times
+      if (typeof dayData.startMinutes !== "number" || newStart < dayData.startMinutes) {
         dayData.startMinutes = newStart;
       }
 
-      // Automatically update the remaining related time slots sequentially without overlapping
-      let prevEnd = newEnd;
-      for (let j = idx + 1; j < dayData.slots.length; j++) {
-        const nextSlot = dayData.slots[j];
-        const prevDuration = (typeof nextSlot.end === "number" && typeof nextSlot.start === "number" && nextSlot.end > nextSlot.start)
-          ? (nextSlot.end - nextSlot.start)
-          : (nextSlot.end ? Math.max(30, nextSlot.end - prevEnd) : 60);
+      dayData.slots.sort((a, b) => (typeof a.start === "number" ? a.start : 0) - (typeof b.start === "number" ? b.start : 0));
+      dayData.slots.forEach((s, sIdx) => {
+        s.id = `slot-${sIdx + 1}`;
+      });
 
-        nextSlot.start = prevEnd;
-        nextSlot.end = prevEnd + prevDuration;
-        prevEnd = nextSlot.end;
-      }
-
-      // If the last slot ends after dayData.endMinutes, adjust dayData.endMinutes
-      const lastSlot = dayData.slots[dayData.slots.length - 1];
-      if (lastSlot && typeof lastSlot.end === "number" && lastSlot.end > dayData.endMinutes) {
-        dayData.endMinutes = lastSlot.end;
+      if (typeof dayData.endMinutes !== "number" || newEnd > dayData.endMinutes) {
+        dayData.endMinutes = newEnd;
       }
 
       // Save immediately to persistent storage
@@ -9009,10 +9672,10 @@
     // task or personal
     if (isTa) {
       const who = clientName ? ` (${clientName})` : '';
-      return `நினைவூட்டல்: இப்போது ${title || 'உங்கள் வேலை'}${who} நேரம்.`;
+      return `இந்த நேரத்திற்கு நீங்கள் ${title || 'உங்கள் வேலை'}${who} திட்டமிட்டுள்ளீர்கள். உங்கள் வேலையைத் தொடங்க வேண்டிய நேரம்.`;
     }
     const who = clientName ? ` with ${clientName}` : '';
-    return `Reminder: it's time for ${title || 'your scheduled task'}${who}.`;
+    return `You scheduled ${title || 'your scheduled task'}${who} for this time. It's time to start your work.`;
   }
 
   function updateVoiceAudioUnlockUI() {
@@ -9263,10 +9926,11 @@
         voiceActiveReminderClient.style.display = 'none';
       }
     }
+    const scheduledTaskMessage = `You scheduled ${ctx.title || 'this work'} for this time. It's time to start your work.`;
     if (voiceActiveReminderMessage) {
-      voiceActiveReminderMessage.textContent = isTaskNotifyOnly
-        ? `Scheduled work (${ctx.timeDisplay || ''}) — Notification only`
-        : (ctx.spokenText || '');
+      voiceActiveReminderMessage.textContent = (isTaskNotifyOnly || ctx.kind === 'task')
+        ? scheduledTaskMessage
+        : (ctx.spokenText || scheduledTaskMessage);
     }
 
     if (vrStartWorkBtn) {
@@ -9290,8 +9954,8 @@
     if (isTaskNotifyOnly) {
       // Bell NOT clicked: Notification Only — NO alarm sound, NO voice alert
       showTaskBrowserNotification(
-        `Task Reminder: ${ctx.title}`,
-        `${ctx.timeDisplay ? ctx.timeDisplay + ' · ' : ''}${ctx.title}`,
+        `Scheduled Work: ${ctx.title}`,
+        scheduledTaskMessage,
         { tag: ctx.triggerKey, type: 'task', dateKey: ctx.dateKey, silent: true }
       );
       return;
@@ -9300,8 +9964,8 @@
     if (isTaskAlarm) {
       // Bell clicked: Notification + Audible Alarm sound
       showTaskBrowserNotification(
-        `🔔 Task Alarm: ${ctx.title}`,
-        `${ctx.timeDisplay ? ctx.timeDisplay + ' · ' : ''}${ctx.title}`,
+        `🔔 Scheduled Work Alarm: ${ctx.title}`,
+        scheduledTaskMessage,
         { tag: ctx.triggerKey, type: 'task-alarm', dateKey: ctx.dateKey, silent: false }
       );
       startTaskAlarmLoop(ctx.triggerKey);
@@ -10573,7 +11237,8 @@
       if (slot.status === 'COMPLETED' || slot.status === 'CANCELLED') continue;
 
       const sStart = getEffectiveSlotStart(dayData, idx);
-      const sEnd = typeof slot.end === 'number' && !isNaN(slot.end) ? slot.end : (sStart + 30);
+      if (typeof slot.end !== 'number' || isNaN(slot.end)) continue;
+      const sEnd = slot.end;
       const taskText = (slot.taskText || slot.text || '').trim();
       if (!taskText) continue;
 
@@ -10723,6 +11388,9 @@
 
   function runReminderAndOverrunEngine() {
     if (!currentUserId || currentUserId === 'anonymous') return;
+    if (typeof checkDateRollover === 'function') {
+      checkDateRollover();
+    }
     const todayStr = getLocalDateKey(todayDate);
     if (reminderRuntime.dateKey !== todayStr) {
       reminderRuntime = createDefaultReminderRuntime();
@@ -11091,6 +11759,7 @@
       workDetailDialog,
       changePasswordDialog,
       conflictConfirmDialog,
+      slotOverlapWarningDialog,
       settingsConfirmDialog,
       durationConfirmDialog,
       voiceLangDialog,
