@@ -5880,15 +5880,59 @@
     </div>
   </dialog>
 
-  <!-- Native Dialog: Settings Change Confirmation -->
+  <!-- Native Dialog: Overlapping Slot Confirmation (3 Options) -->
+  <dialog id="slot-overlap-warning-dialog">
+    <div class="modal-box" style="max-width: 500px;">
+      <h3 class="modal-title">Overlapping Time Slot</h3>
+      <p id="slot-overlap-warning-message" class="modal-desc" style="font-weight: 700; margin-bottom: 10px;"></p>
+
+      <div class="voice-preview-comparison" style="margin-bottom: 14px;">
+        <div id="slot-overlap-existing-line" class="voice-comparison-val" style="font-weight: 600; margin-bottom: 6px;"></div>
+        <div id="slot-overlap-new-line" class="voice-comparison-val" style="font-weight: 600; margin-bottom: 0;"></div>
+      </div>
+
+      <p class="modal-desc" style="margin-bottom: 14px;">What would you like to do?</p>
+
+      <div class="modal-actions" style="display: flex; flex-direction: column; gap: 8px; align-items: stretch;">
+        <button type="button" id="slot-overlap-opt-keep-both-btn" class="btn btn-primary"
+          style="justify-content: center;">Keep Old Work &amp; Add New Work</button>
+        <button type="button" id="slot-overlap-opt-cancel-existing-btn" class="btn"
+          style="background: var(--rose-600); color: #fff; justify-content: center;">Cancel Old Work &amp; Add New Work</button>
+        <button type="button" id="slot-overlap-opt-cancel-new-btn" class="btn btn-secondary"
+          style="justify-content: center;">Cancel New Work</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Settings / Time Change Affected Slots Confirmation -->
   <dialog id="settings-confirm-dialog">
-    <div class="modal-box">
-      <h3 class="modal-title">Clear Current Slots?</h3>
-      <p class="modal-desc">Some slots are outside the new times and will be removed.</p>
-      <div class="modal-actions">
+    <div class="modal-box" style="max-width: 540px;">
+      <h3 id="settings-affected-title" class="modal-title">Existing Work Outside New Time Range</h3>
+      <p id="settings-affected-desc" class="modal-desc" style="margin-bottom: 12px;">
+        The following saved work falls outside your selected time range. Do you still want to keep it, edit it, or remove it?
+      </p>
+
+      <div id="settings-affected-slots-list" class="voice-slot-picker-list" role="region"
+        aria-label="Affected Existing Slots" style="max-height: 220px; margin-bottom: 12px;">
+      </div>
+
+      <div id="settings-remove-confirm-box" class="voice-preview-comparison"
+        style="display: none; border-color: #fca5a5; margin-bottom: 12px;">
+        <div class="voice-comparison-label" style="color: #b91c1c;">Confirm Remove Selected Work?</div>
+        <div id="settings-remove-confirm-text" class="voice-comparison-val" style="font-weight: 600;"></div>
+        <div class="modal-actions" style="margin-top: 10px;">
+          <button type="button" id="settings-remove-confirm-back-btn" class="btn btn-secondary">Back</button>
+          <button type="button" id="settings-remove-confirm-yes-btn" class="btn"
+            style="background: var(--rose-600); color: #fff;">Confirm Remove</button>
+        </div>
+      </div>
+
+      <div class="modal-actions" style="display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;">
+        <button type="button" id="settings-affected-keep-btn" class="btn btn-primary">Keep Existing Work</button>
+        <button type="button" id="settings-affected-edit-btn" class="btn btn-secondary">Edit Work</button>
+        <button type="button" id="settings-affected-remove-btn" class="btn"
+          style="background: var(--rose-600); color: #fff;">Remove Work</button>
         <button type="button" id="settings-dialog-cancel" class="btn btn-secondary">Cancel</button>
-        <button type="button" id="settings-dialog-continue" class="btn"
-          style="background: var(--rose-600); color: #fff;">Continue</button>
       </div>
     </div>
   </dialog>
