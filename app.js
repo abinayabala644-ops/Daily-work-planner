@@ -11155,12 +11155,21 @@
   let lastPushSubscribeResult = null;
 
   function urlBase64ToUint8Array(base64String) {
-    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    if (!base64String || typeof base64String !== 'string') {
+      throw new Error('Invalid VAPID public key: expected a non-empty base64url string.');
+    }
+    const clean = base64String.trim();
+    const padding = '='.repeat((4 - (clean.length % 4)) % 4);
+    const base64 = (clean + padding).replace(/-/g, '+').replace(/_/g, '/');
     const rawData = window.atob(base64);
     const outputArray = new Uint8Array(rawData.length);
     for (let i = 0; i < rawData.length; ++i) {
       outputArray[i] = rawData.charCodeAt(i);
+    }
+    if (outputArray.length !== 65 || outputArray[0] !== 0x04) {
+      throw new Error(
+        `Invalid VAPID public key format: expected 65-byte uncompressed P-256 key starting with 0x04 (got ${outputArray.length} bytes).`
+      );
     }
     return outputArray;
   }
@@ -11342,7 +11351,11 @@
     try {
       appServerKeyBytes = urlBase64ToUint8Array(vapidKey);
     } catch (keyErr) {
-      return { ok: false, errorCode: 'invalid_vapid_key', reason: 'Configured VAPID public key is invalid.' };
+      return {
+        ok: false,
+        errorCode: 'invalid_vapid_key',
+        reason: keyErr && keyErr.message ? keyErr.message : 'Configured VAPID public key is invalid.'
+      };
     }
 
     try {
@@ -11423,11 +11436,42 @@
     }
 
     if (reminderSettings.pushEnabled && perm === 'granted') {
-      const reg = swRegistration || (await registerServiceWorkerForPush());
+      let reg = swRegistration || (await registerServiceWorkerForPush());
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        try { reg = await navigator.serviceWorker.ready; swRegistration = reg; } catch (e) {}
+      }
       if (reg && reg.pushManager) {
         try {
           const existing = await reg.pushManager.getSubscription();
           if (existing) {
+            const currentVapidKey = await getConfiguredVapidPublicKeyAsync();
+            if (currentVapidKey) {
+              let expectedKeyBytes = null;
+              try {
+                expectedKeyBytes = urlBase64ToUint8Array(currentVapidKey);
+              } catch (keyErr) {
+                setPushFeedbackMessage(
+                  keyErr && keyErr.message ? keyErr.message : 'Configured VAPID public key is invalid.',
+                  true
+                );
+                updateReminderSettingsUI();
+                return;
+              }
+
+              const existingKeyBytes = existing.options && existing.options.applicationServerKey
+                ? new Uint8Array(existing.options.applicationServerKey)
+                : null;
+
+              if (!existingKeyBytes || !uint8ArraysEqual(existingKeyBytes, expectedKeyBytes)) {
+                const res = await subscribeUserToWebPush();
+                if (!res.ok) {
+                  setPushFeedbackMessage(res.reason || 'Could not update stale push subscription.', true);
+                }
+                updateReminderSettingsUI();
+                return;
+              }
+            }
+
             const subJson = existing.toJSON ? existing.toJSON() : JSON.parse(JSON.stringify(existing));
             await savePushSubscriptionToSupabase(subJson);
           } else {
@@ -11451,12 +11495,13 @@
       return;
     }
 
-    if (!reminderSettings.pushEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') {
-      const res = await subscribeUserToWebPush();
-      if (!res.ok) {
-        setPushFeedbackMessage(res.reason || 'Enable Push Notifications first.', true);
-        return;
-      }
+    // Always ensure an active, valid, and up-to-date push subscription exists before dispatching test push
+    const subRes = await subscribeUserToWebPush();
+    if (!subRes.ok) {
+      setPushFeedbackMessage(subRes.reason || 'Enable Push Notifications first.', true);
+      return;
+    }
+    if (!reminderSettings.pushEnabled) {
       reminderSettings.pushEnabled = true;
       await syncReminderSettingsToSupabase();
       updateReminderSettingsUI();
@@ -11482,8 +11527,15 @@
       });
       const json = await resp.json().catch(() => ({}));
       if (!resp.ok || !json.ok) {
+        if (json && typeof json.removedExpired === 'number' && json.removedExpired > 0 && (!json.sent || json.sent === 0)) {
+          setPushFeedbackMessage(
+            'Your previous push subscription expired and was removed from the server. Click Test Push once more to send to the refreshed browser subscription.',
+            true
+          );
+          return;
+        }
         setPushFeedbackMessage(
-          json.error || `Server test push returned status ${resp.status}. Verify Edge Function deployment & secrets.`,
+          (json && json.error) || `Server test push returned status ${resp.status}. Verify Edge Function deployment & secrets.`,
           true
         );
         return;

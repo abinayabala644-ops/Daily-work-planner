@@ -32,8 +32,8 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body: payload.body,
-    icon: './images/happy.svg',
-    badge: './images/happy.svg',
+    icon: './images/happy.png',
+    badge: './images/happy.png',
     tag: payload.tag || 'daily-planner-reminder',
     renotify: true,
     requireInteraction: true,

@@ -10,7 +10,7 @@
 //   VAPID_SUBJECT (e.g. "mailto:your-email@example.com")
 //   PUSH_CRON_SECRET (strong random server-side secret for cron scheduler calls)
 //   SUPABASE_URL
-//   SUPABASE_SERVICE_ROLE_KEY
+//   SUPABASE_SECRET_KEYS (or legacy SUPABASE_SERVICE_ROLE_KEY)
 
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.48.0";
@@ -76,7 +76,87 @@ function getLocalDateAndMinutes(timezone: string): { dateKey: string; minutes: n
   }
 }
 
-function configureWebPushSafely(subject: string, publicKey: string, privateKey: string): string | null {
+function decodeBase64UrlToBytes(b64u: string): Uint8Array | null {
+  if (!/^[A-Za-z0-9_-]+$/.test(b64u)) return null;
+  const padded = b64u.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (b64u.length % 4)) % 4);
+  try {
+    const bin = atob(padded);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+function encodeBytesToBase64Url(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function verifyZeroPaddedP256KeyPair(
+  publicKeyB64Url: string,
+  privateKeyB64Url: string
+): Promise<{ paddedTo32Bytes: boolean; validP256Scalar: boolean; derivedPublicKeyMatches: boolean }> {
+  const result = {
+    paddedTo32Bytes: false,
+    validP256Scalar: false,
+    derivedPublicKeyMatches: false,
+  };
+  try {
+    const rawPriv = decodeBase64UrlToBytes(privateKeyB64Url);
+    if (!rawPriv || rawPriv.length !== 31) return result;
+
+    const scalar32 = new Uint8Array(32);
+    scalar32[0] = 0x00;
+    scalar32.set(rawPriv, 1);
+    result.paddedTo32Bytes = scalar32.length === 32;
+
+    // Any 32-byte value starting with 0x00 and having a non-zero byte satisfies 1 <= d < P-256 order n
+    result.validP256Scalar = scalar32.some((b) => b !== 0);
+    if (!result.validP256Scalar) return result;
+
+    const rawPub = decodeBase64UrlToBytes(publicKeyB64Url);
+    if (!rawPub || rawPub.length !== 65 || rawPub[0] !== 0x04) return result;
+
+    const jwkPrivate = {
+      kty: "EC",
+      crv: "P-256",
+      d: encodeBytesToBase64Url(scalar32),
+      x: encodeBytesToBase64Url(rawPub.subarray(1, 33)),
+      y: encodeBytesToBase64Url(rawPub.subarray(33, 65)),
+    };
+
+    const privKey = await crypto.subtle.importKey(
+      "jwk",
+      jwkPrivate,
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["sign"]
+    );
+    const pubKey = await crypto.subtle.importKey(
+      "raw",
+      new Uint8Array(rawPub),
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["verify"]
+    );
+    const challenge = new TextEncoder().encode("vapid-keypair-check");
+    const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privKey, challenge);
+    result.derivedPublicKeyMatches = await crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" },
+      pubKey,
+      sig,
+      challenge
+    );
+    return result;
+  } catch {
+    return result;
+  }
+}
+
+async function configureWebPushSafely(subject: string, publicKey: string, privateKey: string): Promise<string | null> {
   const trimmedPub = publicKey.trim();
   const trimmedPriv = privateKey.trim();
   const trimmedSubj = subject.trim();
@@ -86,14 +166,40 @@ function configureWebPushSafely(subject: string, publicKey: string, privateKey: 
   try {
     webpush.setVapidDetails(trimmedSubj, trimmedPub, trimmedPriv);
     return null;
-  } catch {
-    // Do NOT log or return key material on validation error
-    return "Invalid server VAPID key or subject format. Check VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT secrets.";
+  } catch (err: unknown) {
+    // Do NOT normalize keys, and do NOT log or return key material on validation error
+    const rawMsg = err instanceof Error ? err.message : "";
+    let reason = "unknown validation failure";
+    if (/subject/i.test(rawMsg)) {
+      if (/valid URL/i.test(rawMsg)) reason = "VAPID_SUBJECT failed URL parsing (check for quotes or whitespace)";
+      else if (/https:|mailto:/i.test(rawMsg)) reason = "VAPID_SUBJECT protocol must be mailto: or https:";
+      else reason = "VAPID_SUBJECT is missing or invalid";
+    } else if (/public key/i.test(rawMsg)) {
+      if (/URL safe Base 64/i.test(rawMsg)) reason = "VAPID_PUBLIC_KEY is not unpadded base64url (contains +, /, =, or invalid chars)";
+      else if (/65 bytes/i.test(rawMsg)) reason = "VAPID_PUBLIC_KEY decoded length is not 65 bytes";
+      else reason = "VAPID_PUBLIC_KEY invalid format";
+    } else if (/private key/i.test(rawMsg)) {
+      const charLength = trimmedPriv.length;
+      const validBase64Url = /^[A-Za-z0-9_-]+$/.test(trimmedPriv);
+      const decodedBytes = validBase64Url ? Math.floor((charLength * 3) / 4) : "n/a";
+      const privMeta = `charLength=${charLength}, validBase64Url=${validBase64Url}, decodedBytes=${decodedBytes}`;
+      if (/URL safe Base 64/i.test(rawMsg)) reason = `VAPID_PRIVATE_KEY is not unpadded base64url (${privMeta})`;
+      else if (/32 bytes/i.test(rawMsg)) {
+        if (charLength === 42 && validBase64Url) {
+          const pairCheck = await verifyZeroPaddedP256KeyPair(trimmedPub, trimmedPriv);
+          reason = `VAPID_PRIVATE_KEY decoded length is not 32 bytes (${privMeta}, paddedTo32Bytes=${pairCheck.paddedTo32Bytes}, validP256Scalar=${pairCheck.validP256Scalar}, derivedPublicKeyMatches=${pairCheck.derivedPublicKeyMatches})`;
+        } else {
+          reason = `VAPID_PRIVATE_KEY decoded length is not 32 bytes (${privMeta})`;
+        }
+      }
+      else reason = `VAPID_PRIVATE_KEY invalid format (${privMeta})`;
+    }
+    return `Invalid server VAPID key or subject format (${reason}). Check VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT secrets.`;
   }
 }
 
 async function sendToSubscriptionsWithCleanup(
-  supabase: ReturnType<typeof createClient>,
+  supabase: ReturnType<typeof createClient<any>>,
   userSubs: Array<{ user_id: string; endpoint: string; subscription: unknown }>,
   payloadJson: string
 ): Promise<{ delivered: number; removedExpired: number }> {
@@ -122,13 +228,49 @@ async function sendToSubscriptionsWithCleanup(
   return { delivered, removedExpired };
 }
 
+function resolveSupabaseSecretKey(): string {
+  const secretKeysRaw = (Deno.env.get("SUPABASE_SECRET_KEYS") || "").trim();
+  if (secretKeysRaw) {
+    try {
+      const parsed = JSON.parse(secretKeysRaw) as Record<string, unknown>;
+      if (parsed && typeof parsed.default === "string" && parsed.default.trim()) {
+        return parsed.default.trim();
+      }
+    } catch {
+      // Ignore malformed JSON and fall back cleanly
+    }
+  }
+  return (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "").trim();
+}
+
+function createAdminSupabaseClient(supabaseUrl: string, secretKey: string) {
+  const customFetch: typeof fetch = (input, init) => {
+    if (!secretKey.startsWith("sb_secret_")) {
+      return fetch(input, init);
+    }
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    if (headers.get("Authorization") !== `Bearer ${secretKey}`) {
+      return fetch(input, init);
+    }
+    headers.delete("Authorization");
+    if (input instanceof Request && !init) {
+      return fetch(new Request(input, { headers }));
+    }
+    return fetch(input, { ...init, headers });
+  };
+  return createClient(supabaseUrl, secretKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: customFetch },
+  });
+}
+
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
-    return new Response("ok", { status: 204, headers: CORS_HEADERS });
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  const serviceRoleKey = resolveSupabaseSecretKey();
   const vapidPublic = Deno.env.get("VAPID_PUBLIC_KEY") || "";
   const vapidPrivate = Deno.env.get("VAPID_PRIVATE_KEY") || "";
   const vapidSubject = Deno.env.get("VAPID_SUBJECT") || "mailto:admin@dailyworkplanner.app";
@@ -167,12 +309,12 @@ serve(async (req: Request) => {
       return jsonResponse({ error: "Authenticated user session token is required for test push." }, 401);
     }
 
-    const vapidErr = configureWebPushSafely(vapidSubject, vapidPublic, vapidPrivate);
+    const vapidErr = await configureWebPushSafely(vapidSubject, vapidPublic, vapidPrivate);
     if (vapidErr) {
       return jsonResponse({ error: vapidErr }, 500);
     }
 
-    const supabase = createClient(supabaseUrl, serviceRoleKey);
+    const supabase = createAdminSupabaseClient(supabaseUrl, serviceRoleKey);
     const { data: userData, error: userErr } = await supabase.auth.getUser(jwt);
     if (userErr || !userData?.user?.id) {
       return jsonResponse({ error: "Invalid or expired session token." }, 401);
@@ -217,12 +359,12 @@ serve(async (req: Request) => {
     return jsonResponse({ error: "Unauthorized: valid server cron secret required." }, 401);
   }
 
-  const vapidErr = configureWebPushSafely(vapidSubject, vapidPublic, vapidPrivate);
+  const vapidErr = await configureWebPushSafely(vapidSubject, vapidPublic, vapidPrivate);
   if (vapidErr) {
     return jsonResponse({ error: vapidErr }, 500);
   }
 
-  const supabase = createClient(supabaseUrl, serviceRoleKey);
+  const supabase = createAdminSupabaseClient(supabaseUrl, serviceRoleKey);
 
   const { data: subs, error: subErr } = await supabase
     .from("push_subscriptions")
