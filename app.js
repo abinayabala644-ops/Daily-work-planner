@@ -622,17 +622,10 @@
 
     // Merge existing and incoming slots without overwriting
     const mergedSlots = mergeSlotsArrays(existing.slots || [], incomingSlots || [], sMin);
-    
-    // Expand day boundary to encompass all saved slots
-    let finalStart = sMin;
-    let finalEnd = eMin;
-    mergedSlots.forEach(s => {
-      if (typeof s.start === "number" && s.start < finalStart) finalStart = s.start;
-      if (typeof s.end === "number" && s.end > finalEnd) finalEnd = s.end;
-    });
 
-    existing.startMinutes = finalStart;
-    existing.endMinutes = finalEnd;
+    // Preserve the latest persisted daily Starting Time and Ending Time strictly
+    existing.startMinutes = sMin;
+    existing.endMinutes = eMin;
     existing.slots = mergedSlots;
     if (typeof incomingSavedAt === "string" && incomingSavedAt) {
       existing.savedAt = incomingSavedAt;
@@ -686,8 +679,8 @@
     const dayData = state.days[dateKey];
     const runSync = (async () => {
       try {
-        if (!dayData || !Array.isArray(dayData.slots) || dayData.slots.length === 0) {
-          // Deleted or empty: delete row in database
+        if (!dayData) {
+          // Cleared day: delete row in database
           const { error: delError } = await supabaseClient
             .from('planner_days')
             .delete()
@@ -987,11 +980,11 @@
     return noEnd && textVal === "";
   }
 
-  function isSlotValid(slot, index, slots, dayStartMinutes, dayEndMinutes) {
-    return getSlotValidationError(slot, index, slots, dayStartMinutes, dayEndMinutes) === null;
+  function isSlotValid(slot, index, slots, dayStartMinutes, dayEndMinutes, allowSavedOverflow = false) {
+    return getSlotValidationError(slot, index, slots, dayStartMinutes, dayEndMinutes, allowSavedOverflow) === null;
   }
 
-  function getSlotValidationError(slot, index, slots, dayStartMinutes, dayEndMinutes) {
+  function getSlotValidationError(slot, index, slots, dayStartMinutes, dayEndMinutes, allowSavedOverflow = false) {
     if (!slot) return "Please choose an End time.";
     if (slot.invalidFormat) {
       return "Type a time like 2:00 or 9:30 AM.";
@@ -1003,7 +996,7 @@
     const slotStart = typeof slot.start === "number" && !isNaN(slot.start) ? slot.start : dayStartMinutes;
     const effectiveDayEnd = typeof dayEndMinutes === "number" && !isNaN(dayEndMinutes) ? dayEndMinutes : 1440;
 
-    if (slot.end > effectiveDayEnd) {
+    if (!allowSavedOverflow && slot.end > effectiveDayEnd) {
       return `The day ends at ${formatMinutesTo12Hour(effectiveDayEnd)}. Choose an earlier End time.`;
     }
 
@@ -3275,6 +3268,51 @@
     if (!parsed.error && parsed.minutes !== null) {
       inputEl.value = formatMinutesTo12Hour(parsed.minutes);
     }
+    persistSettingsTimesFromInputs();
+  }
+
+  function persistSettingsTimesIfSafe(dateKey, startMins, endMins) {
+    if (!dateKey || typeof startMins !== 'number' || typeof endMins !== 'number' || endMins <= startMins) {
+      return false;
+    }
+    state.lastTimes = { startMinutes: startMins, endMinutes: endMins };
+    let dayData = state.days[dateKey];
+    if (!dayData) {
+      state.days[dateKey] = {
+        startMinutes: startMins,
+        endMinutes: endMins,
+        slots: [],
+        savedAt: null,
+      };
+      saveStorage(dateKey);
+      return true;
+    }
+
+    const savedSlots = getSavedNonEmptySlotsWithRanges(dayData);
+    const affected = findSlotsAffectedByDayRange(dayData, startMins, endMins);
+    if (savedSlots.length === 0 || affected.length === 0) {
+      dayData.startMinutes = startMins;
+      dayData.endMinutes = endMins;
+      saveStorage(dateKey);
+      return true;
+    }
+
+    // Saved slots fall outside [startMins, endMins]; preserve them safely until user resolves Settings dialog
+    saveToLocalStorage();
+    return false;
+  }
+
+  function persistSettingsTimesFromInputs() {
+    if (!views.settings || !views.settings.classList.contains('active')) return;
+    if (!startInput || !endInput) return;
+    const startVal = startInput.value.trim();
+    const endVal = endInput.value.trim();
+    if (!startVal || !endVal) return;
+    const startParsed = parseFlexibleTime(startVal);
+    const endParsed = parseFlexibleTime(endVal);
+    if (startParsed.error || endParsed.error || startParsed.minutes === null || endParsed.minutes === null) return;
+    if (endParsed.minutes <= startParsed.minutes) return;
+    persistSettingsTimesIfSafe(selectedDateKey, startParsed.minutes, endParsed.minutes);
   }
 
   if (startInput) {
@@ -3364,31 +3402,22 @@
       const origEnd = typeof dayData.endMinutes === 'number' ? dayData.endMinutes : endMins;
 
       if (nonEmptySaved.length > 0) {
-        const isShrinkingEndWithSameStart = startMins === origStart && endMins < origEnd;
-
-        if (isShrinkingEndWithSameStart) {
-          // If shrinking day Ending Time leaves saved slots outside [startMins, endMins], prompt Keep / Edit / Remove / Cancel
-          const affected = findSlotsAffectedByDayRange(dayData, startMins, endMins);
-          if (affected.length > 0) {
-            openAffectedSlotsTimeChangeDialog({
-              dateKey: selectedDateKey,
-              mode: 'dayRange',
-              newStart: startMins,
-              newEnd: endMins,
-              origStart,
-              origEnd,
-            });
-            return;
-          }
-          openFirstSavedSlotOnDay(selectedDateKey, origStart, endMins);
+        const affected = findSlotsAffectedByDayRange(dayData, startMins, endMins);
+        if (affected.length > 0 && (startMins > origStart || endMins < origEnd)) {
+          // If shrinking day range leaves saved slots outside [startMins, endMins], prompt Keep / Edit / Remove / Cancel
+          openAffectedSlotsTimeChangeDialog({
+            dateKey: selectedDateKey,
+            mode: 'dayRange',
+            newStart: startMins,
+            newEnd: endMins,
+            origStart,
+            origEnd,
+          });
           return;
         }
 
-        // Saved slots already exist for this date: preserve all saved slots and their times unchanged,
-        // do NOT create a new empty slot, and display the FIRST previously saved slot on Next.
-        const boundsStart = Math.min(origStart, startMins);
-        const boundsEnd = Math.max(origEnd, endMins);
-        openFirstSavedSlotOnDay(selectedDateKey, boundsStart, boundsEnd);
+        // Preserve all saved slots intact and apply the latest selected Starting Time & Ending Time strictly
+        openFirstSavedSlotOnDay(selectedDateKey, startMins, endMins);
         return;
       }
     }
@@ -3442,7 +3471,10 @@
 
   function openNextSlotAtStartTime(dayData, dateKey, targetStartMin) {
     if (!dayData) return;
-    if (typeof dayData.endMinutes === 'number' && targetStartMin >= dayData.endMinutes) {
+    if (typeof dayData.startMinutes === 'number' && targetStartMin < dayData.startMinutes) {
+      targetStartMin = dayData.startMinutes;
+    }
+    if (typeof dayData.endMinutes === 'number' && (targetStartMin >= dayData.endMinutes || targetStartMin + MIN_SLOT_DURATION > dayData.endMinutes)) {
       cleanupTrailingEmptySlots(dayData);
       saveStorage(dateKey);
       renderSummaryView();
@@ -4039,16 +4071,10 @@
       if (!dayData) return;
 
       if (ctx.mode === 'dayRange') {
-        const savedAll = getSavedNonEmptySlotsWithRanges(dayData);
-        let keptStart = ctx.newStart;
-        let keptEnd = ctx.newEnd;
-        savedAll.forEach((s) => {
-          if (s.start < keptStart) keptStart = s.start;
-          if (s.end > keptEnd) keptEnd = s.end;
-        });
-        if (startInput) startInput.value = formatMinutesTo12Hour(keptStart);
-        if (endInput) endInput.value = formatMinutesTo12Hour(keptEnd);
-        openFirstSavedSlotOnDay(ctx.dateKey, keptStart, keptEnd);
+        // Keep previously saved slots intact without restoring the old Ending Time limit
+        if (startInput) startInput.value = formatMinutesTo12Hour(ctx.newStart);
+        if (endInput) endInput.value = formatMinutesTo12Hour(ctx.newEnd);
+        openFirstSavedSlotOnDay(ctx.dateKey, ctx.newStart, ctx.newEnd);
       } else if (ctx.mode === 'slotEnd' && dayData.slots[ctx.slotIndex]) {
         // Keep overlapped later existing slots untouched; restore current slot's non-conflicting end time
         dayData.slots[ctx.slotIndex].end = ctx.origEnd;
@@ -4308,19 +4334,31 @@
     const slot = dayData.slots[currentSlotIndex];
     if (!slot) return;
 
+    const isUnchangedSavedSlot = Boolean(
+      renderedSlotSnapshot
+      && renderedSlotSnapshot.dateKey === selectedDateKey
+      && renderedSlotSnapshot.slotIndex === currentSlotIndex
+      && !renderedSlotSnapshot.wasEmpty
+      && renderedSlotSnapshot.origEnd !== null
+      && renderedSlotSnapshot.origEnd === slot.end
+    );
+
     const error = getSlotValidationError(
       slot,
       currentSlotIndex,
       dayData.slots,
       dayData.startMinutes,
-      dayData.endMinutes
+      dayData.endMinutes,
+      isUnchangedSavedSlot
     );
 
     const hasChosenEnd = Boolean(slotEndSelect.value);
     const isEndValid = Boolean(hasChosenEnd && !error);
     const hasNextExistingSlot = Array.isArray(dayData.slots)
       && dayData.slots.slice(currentSlotIndex + 1).some(s => !isSlotEmpty(s));
-    const isLastSlot = isEndValid && isLastSlotOfDay(slot, dayData) && !hasNextExistingSlot;
+    const slotEndNum = typeof slot.end === 'number' ? slot.end : null;
+    const isAtOrPastDayEnd = slotEndNum !== null && typeof dayData.endMinutes === 'number' && slotEndNum >= dayData.endMinutes;
+    const isLastSlot = isEndValid && (isLastSlotOfDay(slot, dayData) || isAtOrPastDayEnd) && !hasNextExistingSlot;
 
     // Forward button is disabled until the slot has a valid Finished By
     if (slotNextBtn) {
@@ -4357,7 +4395,7 @@
     if (!overlapsSaved && nextSlot && isSlotEmpty(nextSlot)) {
       if (newEndMinutes !== null && newEndMinutes < dayData.endMinutes) {
         nextSlot.start = newEndMinutes;
-      } else if (newEndMinutes === dayData.endMinutes) {
+      } else if (newEndMinutes !== null && newEndMinutes >= dayData.endMinutes) {
         cleanupTrailingEmptySlots(dayData);
       }
     }
@@ -4543,7 +4581,18 @@
     }
 
     const slot = dayData.slots[currentSlotIndex];
-    const validationError = getSlotValidationError(slot, currentSlotIndex, dayData.slots, dayData.startMinutes, dayData.endMinutes);
+    const isSameLoadedSlot = Boolean(
+      renderedSlotSnapshot
+      && renderedSlotSnapshot.dateKey === selectedDateKey
+      && renderedSlotSnapshot.slotIndex === currentSlotIndex
+    );
+    const isUnchangedSavedSlotTime = Boolean(
+      isSameLoadedSlot
+      && !renderedSlotSnapshot.wasEmpty
+      && renderedSlotSnapshot.origEnd !== null
+      && renderedSlotSnapshot.origEnd === slot.end
+    );
+    const validationError = getSlotValidationError(slot, currentSlotIndex, dayData.slots, dayData.startMinutes, dayData.endMinutes, isUnchangedSavedSlotTime);
     if (validationError) {
       updateSlotValidationUI(true);
       return;
@@ -4552,11 +4601,6 @@
     const slotStart = getEffectiveSlotStart(dayData, currentSlotIndex);
     const slotEnd = slot.end;
     const newWorkName = (slot.taskText || slot.text || '').trim() || '(Untitled work)';
-    const isSameLoadedSlot = Boolean(
-      renderedSlotSnapshot
-      && renderedSlotSnapshot.dateKey === selectedDateKey
-      && renderedSlotSnapshot.slotIndex === currentSlotIndex
-    );
     const isGenuinelyNewOrTimeEdited = !isSameLoadedSlot
       || renderedSlotSnapshot.wasEmpty
       || renderedSlotSnapshot.origEnd === null
@@ -5132,13 +5176,28 @@
       const newStart = startParsed.minutes;
       const newEnd = endParsed.minutes;
       const targetSlot = dayData.slots[idx];
+      const origSlotStart = getEffectiveSlotStart(dayData, idx);
+      const origSlotEnd = typeof targetSlot.end === "number" ? targetSlot.end : null;
+      const wasFromAffectedDialog = Boolean(pendingAffectedSlotEditContext);
+
+      if (!wasFromAffectedDialog) {
+        if (typeof dayData.startMinutes === "number" && newStart < dayData.startMinutes && newStart !== origSlotStart) {
+          summaryEditStartError.textContent = `Starting time cannot be earlier than ${formatMinutesTo12Hour(dayData.startMinutes)}.`;
+          summaryEditStartError.style.display = "block";
+          return;
+        }
+        if (typeof dayData.endMinutes === "number" && newEnd > dayData.endMinutes && newEnd !== origSlotEnd) {
+          summaryEditEndError.textContent = `Ending time cannot exceed the daily Ending Time (${formatMinutesTo12Hour(dayData.endMinutes)}).`;
+          summaryEditEndError.style.display = "block";
+          return;
+        }
+      }
 
       targetSlot.start = newStart;
       targetSlot.end = newEnd;
       targetSlot.taskText = newTaskText;
       targetSlot.text = newTaskText;
 
-      const wasFromAffectedDialog = Boolean(pendingAffectedSlotEditContext);
       if (wasFromAffectedDialog) {
         dayData.slots.sort((a, b) => {
           const aStart = typeof a.start === "number" ? a.start : 0;
@@ -5157,19 +5216,10 @@
         return;
       }
 
-      // Update day's outer bounds only if needed, without changing any other saved slot's times
-      if (typeof dayData.startMinutes !== "number" || newStart < dayData.startMinutes) {
-        dayData.startMinutes = newStart;
-      }
-
       dayData.slots.sort((a, b) => (typeof a.start === "number" ? a.start : 0) - (typeof b.start === "number" ? b.start : 0));
       dayData.slots.forEach((s, sIdx) => {
         s.id = `slot-${sIdx + 1}`;
       });
-
-      if (typeof dayData.endMinutes !== "number" || newEnd > dayData.endMinutes) {
-        dayData.endMinutes = newEnd;
-      }
 
       // Save immediately to persistent storage
       saveStorage(editDateKey);
@@ -5808,6 +5858,30 @@
   const voiceTimeCancelBtn = document.getElementById('voice-time-cancel-btn');
   const voiceTimeRetryBtn = document.getElementById('voice-time-retry-btn');
   const voiceTimeConfirmBtn = document.getElementById('voice-time-confirm-btn');
+  const voiceTimeDateDisplay = document.getElementById('voice-time-date-display');
+
+  const voiceSlotsPromptDialog = document.getElementById('voice-slots-prompt-dialog');
+  const voiceSlotsPromptCloseBtn = document.getElementById('voice-slots-prompt-close-btn');
+  const voiceSlotsPromptSummary = document.getElementById('voice-slots-prompt-summary');
+  const voiceSlotsPromptQuestion = document.getElementById('voice-slots-prompt-question');
+  const voiceSlotsPromptListening = document.getElementById('voice-slots-prompt-listening');
+  const voiceSlotsPromptYesBtn = document.getElementById('voice-slots-prompt-yes-btn');
+  const voiceSlotsPromptNoBtn = document.getElementById('voice-slots-prompt-no-btn');
+
+  const voiceMultiSlotDialog = document.getElementById('voice-multi-slot-dialog');
+  const voiceMultiSlotCloseBtn = document.getElementById('voice-multi-slot-close-btn');
+  const voiceMultiSlotDayInfo = document.getElementById('voice-multi-slot-day-info');
+  const voiceMultiSlotPrompt = document.getElementById('voice-multi-slot-prompt');
+  const voiceMultiSlotDot = document.getElementById('voice-multi-slot-dot');
+  const voiceMultiSlotStatusText = document.getElementById('voice-multi-slot-status-text');
+  const voiceMultiSlotTranscript = document.getElementById('voice-multi-slot-transcript');
+  const voiceMultiSlotClarification = document.getElementById('voice-multi-slot-clarification');
+  const voiceMultiSlotCount = document.getElementById('voice-multi-slot-count');
+  const voiceMultiSlotAddRowBtn = document.getElementById('voice-multi-slot-add-row-btn');
+  const voiceMultiSlotPreviewList = document.getElementById('voice-multi-slot-preview-list');
+  const voiceMultiSlotCancelBtn = document.getElementById('voice-multi-slot-cancel-btn');
+  const voiceMultiSlotMicBtn = document.getElementById('voice-multi-slot-mic-btn');
+  const voiceMultiSlotSaveBtn = document.getElementById('voice-multi-slot-save-btn');
 
   // Plan a Meeting (Feature 2) Elements
   const btnTopPlanMeeting = document.getElementById('btn-top-plan-meeting');
@@ -7235,8 +7309,8 @@
       addMinutes = 45;
     }
 
-    // Extract hour and minute numbers
-    const timeMatch = s.match(/(\d{1,2})(?::(\d{1,2})|\s+(\d{1,2}))?/);
+    // Extract hour and minute numbers (also handle 10.30 style spoken/typed minutes when 2 digits)
+    const timeMatch = s.match(/(\d{1,2})(?:[:.](\d{2})|\s+(\d{1,2}))?/);
     if (!timeMatch) return null;
 
     let hour = parseInt(timeMatch[1], 10);
@@ -7469,6 +7543,10 @@
 
   // Handle voice speech captured specifically for Date / Time range
   function handleVoiceTimeProceed(spokenText) {
+    if (voiceTimeDateDisplay) {
+      const dateDisplay = formatFullDisplayDate(parseLocalDateKey(selectedDateKey));
+      voiceTimeDateDisplay.textContent = `Date: ${dateDisplay}`;
+    }
     if (voiceTimeSpokenText) {
       voiceTimeSpokenText.textContent = `"${spokenText}"`;
     }
@@ -7587,6 +7665,934 @@
     if (typeof clearSettingsErrors === 'function') {
       clearSettingsErrors();
     }
+
+    // Persist voice-selected Starting & Ending Time limits immediately when safe
+    persistSettingsTimesIfSafe(selectedDateKey, startParsed.minutes, endParsed.minutes);
+
+    // Ask user whether they want to create all daily slots by voice
+    openVoiceSlotsPromptDialog(selectedDateKey, startParsed.minutes, endParsed.minutes);
+  }
+
+  // --- VOICE-BASED MULTIPLE DAILY SLOT CREATION ---
+  let voiceMultiSlotContext = null; // { dateKey, dayStartMin, dayEndMin }
+  let voiceSlotsPromptRecognition = null;
+  let voiceMultiSlotRecognition = null;
+  let voiceMultiSlotWantListening = false;
+  let voiceMultiSlotBaseTranscript = '';
+  let voiceMultiSlotDrafts = []; // [{ start, end, taskText, issue }]
+  let voiceMultiSlotPromptFallbackTimer = null;
+  let voiceMultiSlotSaving = false;
+
+  function speakVoiceAssistantPromptText(textEn, textTa, onDone) {
+    let finished = false;
+    const finishOnce = () => {
+      if (finished) return;
+      finished = true;
+      if (voiceMultiSlotPromptFallbackTimer) {
+        clearTimeout(voiceMultiSlotPromptFallbackTimer);
+        voiceMultiSlotPromptFallbackTimer = null;
+      }
+      if (typeof onDone === 'function') onDone();
+    };
+
+    const isTa = selectedVoiceLang && selectedVoiceLang.startsWith('ta');
+    const text = isTa && textTa ? textTa : textEn;
+
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text) {
+      setTimeout(finishOnce, 30);
+      return;
+    }
+
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = isTa ? 'ta-IN' : 'en-US';
+      utter.rate = 0.98;
+      utter.onend = finishOnce;
+      utter.onerror = finishOnce;
+      voiceMultiSlotPromptFallbackTimer = setTimeout(finishOnce, Math.min(4500, Math.max(1200, text.length * 65)));
+      window.speechSynthesis.speak(utter);
+    } catch (e) {
+      finishOnce();
+    }
+  }
+
+  function stopVoiceSlotsPromptListening() {
+    if (voiceSlotsPromptRecognition) {
+      try { voiceSlotsPromptRecognition.onend = null; voiceSlotsPromptRecognition.stop(); } catch (e) {
+        try { voiceSlotsPromptRecognition.abort(); } catch (err) {}
+      }
+      voiceSlotsPromptRecognition = null;
+    }
+    if (voiceSlotsPromptListening) {
+      voiceSlotsPromptListening.style.display = 'none';
+    }
+  }
+
+  function closeVoiceSlotsPromptDialog() {
+    stopVoiceSlotsPromptListening();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+    }
+    if (voiceSlotsPromptDialog) {
+      if (typeof voiceSlotsPromptDialog.close === 'function') {
+        if (voiceSlotsPromptDialog.open) voiceSlotsPromptDialog.close();
+      } else {
+        voiceSlotsPromptDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  function startVoiceSlotsPromptYesNoListener() {
+    if (!SpeechRecognitionClass || !voiceSlotsPromptDialog) return;
+    const isDialogOpen = voiceSlotsPromptDialog.open || voiceSlotsPromptDialog.hasAttribute('open');
+    if (!isDialogOpen) return;
+
+    stopVoiceSlotsPromptListening();
+    try {
+      const rec = new SpeechRecognitionClass();
+      voiceSlotsPromptRecognition = rec;
+      rec.lang = selectedVoiceLang || 'en-US';
+      rec.continuous = false;
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+
+      if (voiceSlotsPromptListening) {
+        voiceSlotsPromptListening.style.display = 'flex';
+      }
+
+      rec.onresult = (event) => {
+        let spoken = '';
+        for (let i = 0; i < event.results.length; i++) {
+          spoken += ' ' + event.results[i][0].transcript;
+        }
+        const norm = spoken.trim().toLowerCase();
+        if (/\b(?:yes|yeah|yep|sure|okay|ok|create|start|speak)\b|ஆமாம்|ஆம்|சரி|ஓகே/i.test(norm)) {
+          const ctx = voiceMultiSlotContext;
+          closeVoiceSlotsPromptDialog();
+          if (ctx) {
+            openVoiceMultiSlotDialog(ctx.dateKey, ctx.dayStartMin, ctx.dayEndMin);
+          }
+        } else if (/\b(?:no|nope|nah|cancel|manual|later)\b|இல்லை|வேண்டாம்/i.test(norm)) {
+          closeVoiceSlotsPromptDialog();
+        }
+      };
+
+      rec.onerror = () => {
+        if (voiceSlotsPromptListening) voiceSlotsPromptListening.style.display = 'none';
+      };
+      rec.onend = () => {
+        voiceSlotsPromptRecognition = null;
+        if (voiceSlotsPromptListening) voiceSlotsPromptListening.style.display = 'none';
+      };
+      rec.start();
+    } catch (e) {
+      if (voiceSlotsPromptListening) voiceSlotsPromptListening.style.display = 'none';
+    }
+  }
+
+  function openVoiceSlotsPromptDialog(dateKey, dayStartMin, dayEndMin) {
+    voiceMultiSlotContext = { dateKey, dayStartMin, dayEndMin };
+    const dateDisplay = formatFullDisplayDate(parseLocalDateKey(dateKey));
+    const startStr = formatMinutesTo12Hour(dayStartMin);
+    const endStr = formatMinutesTo12Hour(dayEndMin);
+
+    if (voiceSlotsPromptSummary) {
+      voiceSlotsPromptSummary.textContent = `${dateDisplay} · ${startStr} – ${endStr}`;
+    }
+    if (voiceSlotsPromptQuestion) {
+      voiceSlotsPromptQuestion.textContent = 'Would you like to create all your slots for this day?';
+    }
+    if (voiceSlotsPromptListening) {
+      voiceSlotsPromptListening.style.display = 'none';
+    }
+    if (voiceSlotsPromptDialog) {
+      if (typeof voiceSlotsPromptDialog.showModal === 'function') {
+        voiceSlotsPromptDialog.showModal();
+      } else {
+        voiceSlotsPromptDialog.setAttribute('open', '');
+      }
+      if (voiceSlotsPromptYesBtn) voiceSlotsPromptYesBtn.focus();
+    }
+
+    speakVoiceAssistantPromptText(
+      'Would you like to create all your slots for this day?',
+      'இந்த நாளுக்கான அனைத்து நேரங்களையும் குரல் மூலம் உருவாக்க விரும்புகிறீர்களா?',
+      () => {
+        startVoiceSlotsPromptYesNoListener();
+      }
+    );
+  }
+
+  function hasExplicitSpokenPeriod(seg) {
+    if (!seg || typeof seg !== 'string') return false;
+    return /\b(?:a\.?\s*m\.?|p\.?\s*m\.?|am|pm|morning|afternoon|evening|night|noon)\b|காலை|விடியற்காலை|மதியம்|நண்பகல்|மாலை|இரவு|ராத்திரி/i.test(seg);
+  }
+
+  function toggleHalfDayMinutes(mins) {
+    if (typeof mins !== 'number' || isNaN(mins)) return mins;
+    if (mins >= 720 && mins < 780) return mins; // keep 12:xx PM unless explicit AM
+    return mins >= 720 ? mins - 720 : mins + 720;
+  }
+
+  function resolveSpokenRangeInDayWindow(startPart, endPart, dayStartMin, dayEndMin, minCursor = null) {
+    const startParsed = parseSingleSpokenTime(startPart);
+    const endParsed = parseSingleSpokenTime(endPart);
+    if (!startParsed || !endParsed) return null;
+
+    const startExplicit = hasExplicitSpokenPeriod(startPart);
+    const endExplicit = hasExplicitSpokenPeriod(endPart);
+
+    const startCandidates = [startParsed.totalMinutes];
+    if (!startExplicit) {
+      const toggled = toggleHalfDayMinutes(startParsed.totalMinutes);
+      if (toggled !== startParsed.totalMinutes) startCandidates.push(toggled);
+    }
+
+    const endCandidates = [endParsed.totalMinutes];
+    if (!endExplicit) {
+      const toggled = toggleHalfDayMinutes(endParsed.totalMinutes);
+      if (toggled !== endParsed.totalMinutes) endCandidates.push(toggled);
+    }
+
+    const validPairs = [];
+    for (const sMin of startCandidates) {
+      for (const eMin of endCandidates) {
+        if (eMin > sMin && (eMin - sMin) <= 720) {
+          validPairs.push({ start: sMin, end: eMin });
+        }
+      }
+    }
+
+    if (validPairs.length === 0) {
+      return { start: startParsed.totalMinutes, end: endParsed.totalMinutes };
+    }
+
+    // Prefer pairs inside [dayStartMin, dayEndMin], then closest sequential fit after minCursor
+    const insideDay = validPairs.filter(p => p.start >= dayStartMin && p.end <= dayEndMin);
+    const pool = insideDay.length > 0 ? insideDay : validPairs;
+    if (typeof minCursor === 'number') {
+      const sequential = pool.find(p => p.start >= minCursor);
+      if (sequential) return sequential;
+    }
+    return pool[0];
+  }
+
+  function cleanSpokenSlotTaskText(raw) {
+    if (!raw || typeof raw !== 'string') return '';
+    let s = raw.trim();
+    s = s.replace(/^[\s\-–—:.,;]+/, '').replace(/[\s\-–—:.,;]+$/, '');
+    s = s.replace(/^(?:is|for|will\s+be|and\s+then|then|and|next)\b[\s\-–—:]*/i, '');
+    s = s.replace(/\b(?:and\s+then|and|then|next)\s*$/i, '');
+    s = s.replace(/^[\s\-–—:.,;]+/, '').replace(/[\s\-–—:.,;]+$/, '');
+    s = s.replace(/\s+/g, ' ').trim();
+    if (!s) return '';
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  function stripMultiSlotDoneCommand(rawText) {
+    if (!rawText || typeof rawText !== 'string') return '';
+    return rawText
+      .replace(/(?:[.,;!]|\s)*\b(?:i\s+am\s+done|i'm\s+done|im\s+done|i\s+have\s+finished|we\s+are\s+done|that's\s+all|thats\s+all|that\s+is\s+all|all\s+done|finished\s+describing(?:\s+all(?:\s+my)?\s+slots)?|finished|done|save\s+all(?:\s+slots)?|save\s+slots|confirm\s+and\s+save)\b[.,!\s]*$/i, '')
+      .replace(/(?:[.,;!]|\s)*(?:முடிந்தது|முடிச்சிட்டேன்|போதும்)[.,!\s]*$/i, '')
+      .trim();
+  }
+
+  function validateParsedVoiceSlotItem(item, dayStartMin, dayEndMin) {
+    const start = typeof item.start === 'number' && !isNaN(item.start) ? item.start : null;
+    const end = typeof item.end === 'number' && !isNaN(item.end) ? item.end : null;
+    const taskText = (item.taskText || '').trim();
+
+    if (start === null && end === null) {
+      return `Could not understand timing for "${taskText || 'this entry'}". Please enter Starting and Ending Time.`;
+    }
+    if (start === null) {
+      return `Starting time is unclear for "${taskText || 'slot'}".`;
+    }
+    if (end === null) {
+      return `Ending time is unclear for "${taskText || formatMinutesTo12Hour(start)}".`;
+    }
+    if (end <= start) {
+      return `Ending time (${formatMinutesTo12Hour(end)}) must be after Starting time (${formatMinutesTo12Hour(start)}).`;
+    }
+    if (typeof dayStartMin === 'number' && typeof dayEndMin === 'number' && (start < dayStartMin || end > dayEndMin)) {
+      return `${formatMinutesTo12Hour(start)} – ${formatMinutesTo12Hour(end)} is outside daily hours (${formatMinutesTo12Hour(dayStartMin)} – ${formatMinutesTo12Hour(dayEndMin)}).`;
+    }
+    if (!taskText) {
+      return `Work description is missing for ${formatMinutesTo12Hour(start)} – ${formatMinutesTo12Hour(end)}.`;
+    }
+    return null;
+  }
+
+  function parseSpokenMultiSlots(rawText, dayStartMin, dayEndMin) {
+    const cleanedInput = stripMultiSlotDoneCommand(rawText || '');
+    if (!cleanedInput) return [];
+
+    // Normalize line breaks to space for continuous scanning, while supporting multiline lists seamlessly
+    const normalized = cleanedInput.replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').trim();
+    const TIME_PART = '(?:(?:early\\s+morning|morning|afternoon|evening|night|noon|காலை|விடியற்காலை|மதியம்|நண்பகல்|மாலை|இரவு|ராத்திரி)\\s+)?(?:\\d{1,2}(?:[:.]\\d{2})?|\\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|ஒன்று|ஒன்னு|இரண்டு|ரெண்டு|மூன்று|மூணு|நான்கு|நாலு|ஐந்து|அஞ்சு|ஆறு|ஏழு|எட்டு|ஒன்பது|பத்து|பதினொன்று|பன்னிரண்டு)\\b)(?:\\s*(?:o\'?clock|oclock|a\\.?\\s*m\\.?|p\\.?\\s*m\\.?|am|pm|மணிக்கு|மணி))?';
+    const CONN_PART = '(?:\\s+(?:to|till|until|through|up\\s+to|முதல்|இருந்து)\\s+|\\s*[-–—]\\s*)';
+    const RANGE_RE = new RegExp(`(?:\\bfrom\\s+|முதல்\\s+|இருந்து\\s+)?(${TIME_PART})${CONN_PART}(${TIME_PART})(?:\\s*வரை)?`, 'gi');
+
+    const matches = [];
+    for (const m of normalized.matchAll(RANGE_RE)) {
+      const sPart = (m[1] || '').trim();
+      const ePart = (m[2] || '').trim();
+      if (parseSingleSpokenTime(sPart) && parseSingleSpokenTime(ePart)) {
+        matches.push({
+          index: m.index,
+          length: m[0].length,
+          endIndex: m.index + m[0].length,
+          startRaw: sPart,
+          endRaw: ePart,
+        });
+      }
+    }
+
+    const SINGLE_TIME_START_RE = new RegExp(`^(${TIME_PART})(?:\\s|$)`, 'i');
+    const parseUnmatchedClause = (seg) => {
+      const singleTimeMatch = seg.match(new RegExp(`(${TIME_PART})`, 'i'));
+      let startMin = null;
+      let remainder = seg;
+      if (singleTimeMatch) {
+        const parsed = parseSingleSpokenTime(singleTimeMatch[1]);
+        if (parsed) {
+          startMin = parsed.totalMinutes;
+          remainder = seg.replace(singleTimeMatch[0], ' ');
+        }
+      }
+      const taskText = cleanSpokenSlotTaskText(remainder);
+      const item = {
+        start: startMin,
+        end: null,
+        taskText,
+        issue: null,
+      };
+      item.issue = validateParsedVoiceSlotItem(item, dayStartMin, dayEndMin);
+      return item;
+    };
+
+    const items = [];
+    let cursorMin = typeof dayStartMin === 'number' ? dayStartMin : null;
+
+    if (matches.length > 0) {
+      const leadingText = cleanSpokenSlotTaskText(normalized.slice(0, matches[0].index));
+      const firstTrailingText = cleanSpokenSlotTaskText(
+        normalized.slice(matches[0].endIndex, matches.length > 1 ? matches[1].index : normalized.length)
+      );
+      const taskBeforeRange = Boolean(leadingText && !firstTrailingText);
+
+      matches.forEach((m, idx) => {
+        const resolved = resolveSpokenRangeInDayWindow(m.startRaw, m.endRaw, dayStartMin, dayEndMin, cursorMin);
+        const startMin = resolved ? resolved.start : null;
+        const endMin = resolved ? resolved.end : null;
+        if (endMin !== null) {
+          cursorMin = endMin;
+        }
+
+        let taskRaw = '';
+        let extraClauses = [];
+        if (taskBeforeRange) {
+          const prevEnd = idx === 0 ? 0 : matches[idx - 1].endIndex;
+          taskRaw = normalized.slice(prevEnd, m.index);
+        } else {
+          const nextStart = idx + 1 < matches.length ? matches[idx + 1].index : normalized.length;
+          const fullSlice = normalized.slice(m.endIndex, nextStart);
+          // Separate any trailing unmatched sentence starting with a time token (e.g. ". 2:00 PM Sprint demo.")
+          const parts = fullSlice.split(/(?<=^|\n|;|\.)\s+|\n|;/);
+          const firstSentenceHasRange = cleanSpokenSlotTaskText(parts[0] || '') === '';
+          const splitAt = parts.findIndex((p, pIdx) => {
+            const cleanedP = (p || '').trim();
+            if (!cleanedP) return false;
+            if (pIdx === 0 && !firstSentenceHasRange && !fullSlice.trim().startsWith('.')) return false;
+            const stm = cleanedP.match(SINGLE_TIME_START_RE);
+            return Boolean(stm && parseSingleSpokenTime(stm[1]));
+          });
+          if (splitAt !== -1) {
+            taskRaw = parts.slice(0, splitAt).join(' ');
+            extraClauses = parts.slice(splitAt).map(p => p.trim()).filter(Boolean);
+          } else {
+            taskRaw = fullSlice;
+          }
+        }
+
+        const taskText = cleanSpokenSlotTaskText(taskRaw);
+        const item = {
+          start: startMin,
+          end: endMin,
+          taskText,
+          issue: null,
+        };
+        item.issue = validateParsedVoiceSlotItem(item, dayStartMin, dayEndMin);
+        items.push(item);
+
+        extraClauses.forEach((cl) => {
+          items.push(parseUnmatchedClause(cl));
+        });
+      });
+
+      // Deduplicate exact identical slots within the spoken batch
+      const seen = new Set();
+      const unique = [];
+      items.forEach((it) => {
+        const key = `${it.start}|${it.end}|${(it.taskText || '').toLowerCase()}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        unique.push(it);
+      });
+      return unique;
+    }
+
+    // Fallback: parse individual lines/clauses when ranges could not be matched cleanly
+    const segments = normalized.split(/\n|;|(?<=\S)\.(?=\s|$)/).map(s => s.trim()).filter(Boolean);
+    segments.forEach((seg) => {
+      items.push(parseUnmatchedClause(seg));
+    });
+
+    return items;
+  }
+
+  function updateCreateAllSlotsButtonState() {
+    const ctx = voiceMultiSlotContext || { dayStartMin: MIN_WORK_TIME, dayEndMin: MAX_WORK_TIME };
+    voiceMultiSlotDrafts.forEach((item) => {
+      item.issue = validateParsedVoiceSlotItem(item, ctx.dayStartMin, ctx.dayEndMin);
+    });
+
+    if (voiceMultiSlotCount) {
+      voiceMultiSlotCount.textContent = String(voiceMultiSlotDrafts.length);
+    }
+
+    const issueItems = voiceMultiSlotDrafts.filter(it => Boolean(it.issue));
+    if (voiceMultiSlotClarification) {
+      if (issueItems.length > 0) {
+        voiceMultiSlotClarification.textContent = `Clarification needed: ${issueItems[0].issue} You can speak the details or type directly below.`;
+        voiceMultiSlotClarification.style.display = 'block';
+      } else {
+        voiceMultiSlotClarification.textContent = '';
+        voiceMultiSlotClarification.style.display = 'none';
+      }
+    }
+
+    const maxEnd = voiceMultiSlotDrafts.reduce((mx, it) => (typeof it.end === 'number' && it.end > mx ? it.end : mx), -1);
+    const hasCompletedInput = voiceMultiSlotDrafts.length > 0
+      && issueItems.length === 0
+      && (!voiceMultiSlotWantListening || (typeof ctx.dayEndMin === 'number' && maxEnd === ctx.dayEndMin));
+
+    if (voiceMultiSlotSaveBtn) {
+      voiceMultiSlotSaveBtn.style.display = hasCompletedInput ? 'inline-flex' : 'none';
+      voiceMultiSlotSaveBtn.disabled = !hasCompletedInput || voiceMultiSlotSaving;
+      voiceMultiSlotSaveBtn.textContent = voiceMultiSlotSaving ? 'Creating Slots…' : 'Create All Slots';
+    }
+  }
+
+  function renderVoiceMultiSlotPreview() {
+    if (!voiceMultiSlotPreviewList) return;
+    const ctx = voiceMultiSlotContext || { dayStartMin: MIN_WORK_TIME, dayEndMin: MAX_WORK_TIME };
+
+    updateCreateAllSlotsButtonState();
+
+    voiceMultiSlotPreviewList.innerHTML = '';
+    if (voiceMultiSlotDrafts.length === 0) {
+      const emptyHint = document.createElement('p');
+      emptyHint.className = 'task-search-empty-hint';
+      emptyHint.textContent = 'Spoken or typed slots will appear here for review before saving.';
+      voiceMultiSlotPreviewList.appendChild(emptyHint);
+      return;
+    }
+
+    voiceMultiSlotDrafts.forEach((item, idx) => {
+      const row = document.createElement('div');
+      row.className = 'voice-slot-picker-btn';
+      row.style.cursor = 'default';
+      if (item.issue) {
+        row.style.borderColor = '#ef4444';
+        row.style.background = '#fef2f2';
+      }
+
+      const topBar = document.createElement('div');
+      topBar.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; width: 100%; align-items: center;';
+
+      const startField = document.createElement('input');
+      startField.type = 'text';
+      startField.className = 'time-input';
+      startField.style.cssText = 'padding: 6px 8px; min-height: 34px; font-size: 0.85rem; margin: 0;';
+      startField.placeholder = 'Start (e.g. 10:00 AM)';
+      startField.value = item.start !== null ? formatMinutesTo12Hour(item.start) : '';
+      startField.setAttribute('aria-label', `Slot ${idx + 1} Starting Time`);
+      startField.addEventListener('change', () => {
+        const parsed = parseFlexibleTime(startField.value);
+        if (!parsed.error && parsed.minutes !== null) {
+          item.start = parsed.minutes;
+          startField.value = formatMinutesTo12Hour(parsed.minutes);
+        } else {
+          const sp = parseSingleSpokenTime(startField.value);
+          item.start = sp ? sp.totalMinutes : null;
+        }
+        renderVoiceMultiSlotPreview();
+      });
+
+      const endField = document.createElement('input');
+      endField.type = 'text';
+      endField.className = 'time-input';
+      endField.style.cssText = 'padding: 6px 8px; min-height: 34px; font-size: 0.85rem; margin: 0;';
+      endField.placeholder = 'End (e.g. 11:00 AM)';
+      endField.value = item.end !== null ? formatMinutesTo12Hour(item.end) : '';
+      endField.setAttribute('aria-label', `Slot ${idx + 1} Ending Time`);
+      endField.addEventListener('change', () => {
+        const parsed = parseFlexibleTime(endField.value);
+        if (!parsed.error && parsed.minutes !== null) {
+          item.end = parsed.minutes;
+          endField.value = formatMinutesTo12Hour(parsed.minutes);
+        } else {
+          const sp = parseSingleSpokenTime(endField.value);
+          item.end = sp ? sp.totalMinutes : null;
+        }
+        renderVoiceMultiSlotPreview();
+      });
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'calendar-close-btn';
+      removeBtn.textContent = '×';
+      removeBtn.setAttribute('aria-label', `Remove slot ${idx + 1}`);
+      removeBtn.style.cssText = 'padding: 2px 8px; font-size: 1.1rem;';
+      removeBtn.addEventListener('click', () => {
+        voiceMultiSlotDrafts.splice(idx, 1);
+        renderVoiceMultiSlotPreview();
+      });
+
+      topBar.appendChild(startField);
+      topBar.appendChild(endField);
+      topBar.appendChild(removeBtn);
+
+      const taskField = document.createElement('input');
+      taskField.type = 'text';
+      taskField.className = 'time-input';
+      taskField.style.cssText = 'padding: 6px 8px; min-height: 36px; font-size: 0.9rem; width: 100%; box-sizing: border-box; margin-top: 6px;';
+      taskField.placeholder = 'Enter work description…';
+      taskField.value = item.taskText || '';
+      taskField.setAttribute('aria-label', `Slot ${idx + 1} Work Description`);
+      let errP = null;
+      const syncRowIssueUI = () => {
+        item.issue = validateParsedVoiceSlotItem(item, ctx.dayStartMin, ctx.dayEndMin);
+        if (item.issue) {
+          row.style.borderColor = '#ef4444';
+          row.style.background = '#fef2f2';
+          if (errP) {
+            errP.textContent = item.issue;
+            errP.style.display = 'block';
+          }
+        } else {
+          row.style.borderColor = '';
+          row.style.background = '';
+          if (errP) {
+            errP.textContent = '';
+            errP.style.display = 'none';
+          }
+        }
+      };
+
+      taskField.addEventListener('input', () => {
+        item.taskText = taskField.value;
+        syncRowIssueUI();
+        updateCreateAllSlotsButtonState();
+      });
+
+      row.appendChild(topBar);
+      row.appendChild(taskField);
+
+      errP = document.createElement('div');
+      errP.style.cssText = 'font-size: 0.78rem; color: #dc2626; font-weight: 600; margin-top: 4px;';
+      if (item.issue) {
+        errP.textContent = item.issue;
+      } else {
+        errP.style.display = 'none';
+      }
+      row.appendChild(errP);
+
+      voiceMultiSlotPreviewList.appendChild(row);
+    });
+  }
+
+  function updateVoiceMultiSlotListeningUI(isListening) {
+    if (voiceMultiSlotDot) {
+      voiceMultiSlotDot.style.display = isListening ? 'inline-block' : 'none';
+    }
+    if (voiceMultiSlotStatusText) {
+      voiceMultiSlotStatusText.textContent = isListening
+        ? 'Listening… Describe all your work slots one by one (say "done" when finished).'
+        : 'Ready. You can edit above, click Speak More, or click Create All Slots.';
+    }
+    if (voiceMultiSlotMicBtn) {
+      voiceMultiSlotMicBtn.textContent = isListening ? 'Stop Listening' : 'Speak More';
+    }
+    updateCreateAllSlotsButtonState();
+  }
+
+  function stopVoiceMultiSlotRecognition() {
+    voiceMultiSlotWantListening = false;
+    if (voiceMultiSlotRecognition) {
+      try {
+        voiceMultiSlotRecognition.onend = null;
+        voiceMultiSlotRecognition.stop();
+      } catch (e) {
+        try { voiceMultiSlotRecognition.abort(); } catch (err) {}
+      }
+      voiceMultiSlotRecognition = null;
+    }
+    updateVoiceMultiSlotListeningUI(false);
+  }
+
+  function startVoiceMultiSlotRecognition() {
+    if (!SpeechRecognitionClass) {
+      updateVoiceMultiSlotListeningUI(false);
+      if (voiceMultiSlotClarification) {
+        voiceMultiSlotClarification.textContent = 'Voice recognition is unavailable in this browser. You can type your slots directly above.';
+        voiceMultiSlotClarification.style.display = 'block';
+      }
+      return;
+    }
+
+    stopVoiceMultiSlotRecognition();
+    voiceMultiSlotWantListening = true;
+    voiceMultiSlotBaseTranscript = voiceMultiSlotTranscript ? voiceMultiSlotTranscript.value.trim() : '';
+    updateVoiceMultiSlotListeningUI(true);
+
+    try {
+      const rec = new SpeechRecognitionClass();
+      voiceMultiSlotRecognition = rec;
+      rec.lang = selectedVoiceLang || 'en-US';
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+
+      rec.onresult = (event) => {
+        let finalSeg = '';
+        let interimSeg = '';
+        for (let i = 0; i < event.results.length; i++) {
+          const r = event.results[i];
+          if (r.isFinal) {
+            finalSeg += r[0].transcript + ' ';
+          } else {
+            interimSeg += r[0].transcript;
+          }
+        }
+        const combined = [voiceMultiSlotBaseTranscript, finalSeg.trim(), interimSeg.trim()]
+          .filter(Boolean)
+          .join(' ')
+          .trim();
+
+        if (voiceMultiSlotTranscript) {
+          voiceMultiSlotTranscript.value = combined;
+        }
+
+        const ctx = voiceMultiSlotContext || { dayStartMin: MIN_WORK_TIME, dayEndMin: MAX_WORK_TIME };
+        voiceMultiSlotDrafts = parseSpokenMultiSlots(combined, ctx.dayStartMin, ctx.dayEndMin);
+        renderVoiceMultiSlotPreview();
+
+        // Stop continuously listening once user confirms they have finished describing slots
+        const hasDoneCommand = /\b(?:i\s+am\s+done|i'm\s+done|im\s+done|i\s+have\s+finished|that's\s+all|thats\s+all|all\s+done|finished\s+describing|finished|save\s+all|save\s+slots)\b|முடிந்தது|முடிச்சிட்டேன்|போதும்/i.test(finalSeg || combined);
+        if (hasDoneCommand) {
+          stopVoiceMultiSlotRecognition();
+          if (voiceMultiSlotTranscript) {
+            voiceMultiSlotTranscript.value = stripMultiSlotDoneCommand(combined);
+            voiceMultiSlotDrafts = parseSpokenMultiSlots(voiceMultiSlotTranscript.value, ctx.dayStartMin, ctx.dayEndMin);
+            renderVoiceMultiSlotPreview();
+          }
+          const issueCount = voiceMultiSlotDrafts.filter(it => Boolean(it.issue)).length;
+          if (issueCount > 0) {
+            speakVoiceAssistantPromptText(
+              'Some slots need clarification. Please check the highlighted fields or click Speak More.',
+              'சில நேரங்கள் அல்லது பணிகள் தெளிவாக இல்லை. திருத்தி சேமிக்கவும்.'
+            );
+          } else if (voiceMultiSlotDrafts.length > 0) {
+            speakVoiceAssistantPromptText(
+              `Ready to create ${voiceMultiSlotDrafts.length} work slots. Click Create All Slots.`,
+              `${voiceMultiSlotDrafts.length} பணிகள் தயாராக உள்ளன. Create All Slots பொத்தானை அழுத்தவும்.`
+            );
+          }
+        }
+      };
+
+      rec.onerror = (event) => {
+        if (event && event.error === 'not-allowed') {
+          voiceMultiSlotWantListening = false;
+          updateVoiceMultiSlotListeningUI(false);
+          if (voiceMultiSlotClarification) {
+            voiceMultiSlotClarification.textContent = 'Microphone permission was denied. Allow mic access or type your slots directly above.';
+            voiceMultiSlotClarification.style.display = 'block';
+          }
+        }
+      };
+
+      rec.onend = () => {
+        voiceMultiSlotRecognition = null;
+        if (voiceMultiSlotWantListening && voiceMultiSlotDialog && (voiceMultiSlotDialog.open || voiceMultiSlotDialog.hasAttribute('open'))) {
+          // Keep continuous conversation listening active across browser pause timeouts until finished
+          setTimeout(() => {
+            if (voiceMultiSlotWantListening) {
+              startVoiceMultiSlotRecognition();
+            }
+          }, 120);
+        } else {
+          updateVoiceMultiSlotListeningUI(false);
+        }
+      };
+
+      rec.start();
+    } catch (e) {
+      voiceMultiSlotWantListening = false;
+      updateVoiceMultiSlotListeningUI(false);
+    }
+  }
+
+  function closeVoiceMultiSlotDialog() {
+    stopVoiceMultiSlotRecognition();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+    }
+    if (voiceMultiSlotDialog) {
+      if (typeof voiceMultiSlotDialog.close === 'function') {
+        if (voiceMultiSlotDialog.open) voiceMultiSlotDialog.close();
+      } else {
+        voiceMultiSlotDialog.removeAttribute('open');
+      }
+    }
+  }
+
+  function openVoiceMultiSlotDialog(dateKey, dayStartMin, dayEndMin) {
+    voiceMultiSlotContext = { dateKey, dayStartMin, dayEndMin };
+    voiceMultiSlotDrafts = [];
+    voiceMultiSlotBaseTranscript = '';
+
+    const dateDisplay = formatFullDisplayDate(parseLocalDateKey(dateKey));
+    const startStr = formatMinutesTo12Hour(dayStartMin);
+    const endStr = formatMinutesTo12Hour(dayEndMin);
+
+    if (voiceMultiSlotDayInfo) {
+      voiceMultiSlotDayInfo.textContent = `${dateDisplay} · Daily Window: ${startStr} – ${endStr}`;
+    }
+    if (voiceMultiSlotTranscript) {
+      voiceMultiSlotTranscript.value = '';
+    }
+    if (voiceMultiSlotClarification) {
+      voiceMultiSlotClarification.textContent = '';
+      voiceMultiSlotClarification.style.display = 'none';
+    }
+    renderVoiceMultiSlotPreview();
+
+    if (voiceMultiSlotDialog) {
+      if (typeof voiceMultiSlotDialog.showModal === 'function') {
+        voiceMultiSlotDialog.showModal();
+      } else {
+        voiceMultiSlotDialog.setAttribute('open', '');
+      }
+    }
+
+    speakVoiceAssistantPromptText(
+      'Please describe all your work slots one by one with starting time, ending time, and work details. Say done when finished.',
+      'உங்கள் அனைத்து பணிகளையும் தொடங்கும் நேரம், முடியும் நேரம் மற்றும் விவரங்களுடன் சொல்லுங்கள். முடிந்ததும் முடிந்தது என்று சொல்லுங்கள்.',
+      () => {
+        if (voiceMultiSlotDialog && (voiceMultiSlotDialog.open || voiceMultiSlotDialog.hasAttribute('open'))) {
+          startVoiceMultiSlotRecognition();
+        }
+      }
+    );
+  }
+
+  async function saveVoiceMultiSlots() {
+    if (voiceMultiSlotSaving) return;
+    const ctx = voiceMultiSlotContext;
+    if (!ctx) return;
+
+    stopVoiceMultiSlotRecognition();
+
+    const dateKey = ctx.dateKey;
+    const dayStartMin = ctx.dayStartMin;
+    const dayEndMin = ctx.dayEndMin;
+
+    const validated = voiceMultiSlotDrafts
+      .map(it => ({
+        start: typeof it.start === 'number' && !isNaN(it.start) ? it.start : null,
+        end: typeof it.end === 'number' && !isNaN(it.end) ? it.end : null,
+        taskText: (it.taskText || '').trim(),
+      }));
+
+    if (validated.length === 0) {
+      renderVoiceMultiSlotPreview();
+      return;
+    }
+
+    const firstInvalid = validated.find(it => Boolean(validateParsedVoiceSlotItem(it, dayStartMin, dayEndMin)));
+    if (firstInvalid) {
+      renderVoiceMultiSlotPreview();
+      return;
+    }
+
+    voiceMultiSlotSaving = true;
+    updateCreateAllSlotsButtonState();
+    try {
+      // Ensure day record exists and preserve existing non-empty saved slots while enforcing latest Starting/Ending Time limits
+      let dayData = state.days[dateKey];
+      if (!dayData) {
+        dayData = {
+          startMinutes: dayStartMin,
+          endMinutes: dayEndMin,
+          slots: [],
+          savedAt: getIsoTimestamp(),
+        };
+        state.days[dateKey] = dayData;
+      } else {
+        dayData.startMinutes = dayStartMin;
+        dayData.endMinutes = dayEndMin;
+        dayData.slots = (dayData.slots || []).filter(s => !isSlotEmpty(s));
+        if (!dayData.savedAt) dayData.savedAt = getIsoTimestamp();
+      }
+
+      const existingSignatures = new Set(
+        dayData.slots
+          .filter(s => s && s.status !== 'CANCELLED')
+          .map(s => `${s.start}|${s.end}|${(s.taskText || s.text || '').trim().toLowerCase()}`)
+      );
+
+      let addedCount = 0;
+      validated.forEach((item) => {
+        const sig = `${item.start}|${item.end}|${item.taskText.toLowerCase()}`;
+        if (existingSignatures.has(sig)) return;
+        existingSignatures.add(sig);
+        dayData.slots.push({
+          id: `slot-${dayData.slots.length + 1}`,
+          start: item.start,
+          end: item.end,
+          taskText: item.taskText,
+          text: item.taskText,
+          status: 'NONE',
+          markedAt: null,
+          alarmEnabled: false,
+        });
+        addedCount++;
+      });
+
+      dayData.slots.sort((a, b) => (typeof a.start === 'number' ? a.start : 0) - (typeof b.start === 'number' ? b.start : 0));
+      dayData.slots.forEach((s, idx) => { s.id = `slot-${idx + 1}`; });
+
+      selectedDateKey = dateKey;
+      state.lastTimes = { startMinutes: dayData.startMinutes, endMinutes: dayData.endMinutes };
+      if (startInput) startInput.value = formatMinutesTo12Hour(dayData.startMinutes);
+      if (endInput) endInput.value = formatMinutesTo12Hour(dayData.endMinutes);
+
+      saveToLocalStorage();
+      await syncDayToSupabase(dateKey, false);
+
+      if (typeof syncTodayDayScheduleButtonFromState === 'function') {
+        syncTodayDayScheduleButtonFromState();
+      }
+
+      const todayStr = getLocalDateKey(todayDate);
+      closeVoiceMultiSlotDialog();
+
+      const dateDisplay = formatFullDisplayDate(parseLocalDateKey(dateKey));
+      const totalSavedCount = dayData.slots.filter(s => !isSlotEmpty(s)).length;
+      const summaryMsg = addedCount > 0
+        ? `${addedCount} slot${addedCount === 1 ? '' : 's'} created and saved for ${dateDisplay}!`
+        : `All ${totalSavedCount} slot${totalSavedCount === 1 ? '' : 's'} verified (no duplicates added).`;
+
+      if (dateKey === todayStr) {
+        cachedTodaySlots = getTodayWorkProgressSlots();
+        switchView('home');
+        renderTodayWorkProgressInPlace();
+        updateHomeUnfinishedBanner();
+        syncTodayDayScheduleButtonFromState();
+        if (typeof showMeetingStatusBanner === 'function') {
+          showMeetingStatusBanner('Daily Slots Created!', summaryMsg, false);
+        }
+        if (homeTodayProgressCard && typeof homeTodayProgressCard.scrollIntoView === 'function') {
+          homeTodayProgressCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      } else {
+        renderSummaryView();
+        switchView('summary');
+        showSaveSuccessMessage();
+      }
+
+      speakVoiceAssistantPromptText(
+        `All ${totalSavedCount} slots have been saved to your schedule.`,
+        `உங்கள் ${totalSavedCount} பணிகளும் சேமிக்கப்பட்டுவிட்டன.`
+      );
+    } finally {
+      voiceMultiSlotSaving = false;
+      updateCreateAllSlotsButtonState();
+    }
+  }
+
+  if (voiceSlotsPromptYesBtn) {
+    voiceSlotsPromptYesBtn.addEventListener('click', () => {
+      const ctx = voiceMultiSlotContext;
+      closeVoiceSlotsPromptDialog();
+      if (ctx) {
+        openVoiceMultiSlotDialog(ctx.dateKey, ctx.dayStartMin, ctx.dayEndMin);
+      }
+    });
+  }
+  if (voiceSlotsPromptNoBtn) {
+    voiceSlotsPromptNoBtn.addEventListener('click', closeVoiceSlotsPromptDialog);
+  }
+  if (voiceSlotsPromptCloseBtn) {
+    voiceSlotsPromptCloseBtn.addEventListener('click', closeVoiceSlotsPromptDialog);
+  }
+  if (voiceSlotsPromptDialog) {
+    voiceSlotsPromptDialog.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      closeVoiceSlotsPromptDialog();
+    });
+  }
+
+  if (voiceMultiSlotTranscript) {
+    voiceMultiSlotTranscript.addEventListener('input', () => {
+      const ctx = voiceMultiSlotContext || { dayStartMin: MIN_WORK_TIME, dayEndMin: MAX_WORK_TIME };
+      voiceMultiSlotDrafts = parseSpokenMultiSlots(voiceMultiSlotTranscript.value, ctx.dayStartMin, ctx.dayEndMin);
+      renderVoiceMultiSlotPreview();
+    });
+  }
+  if (voiceMultiSlotAddRowBtn) {
+    voiceMultiSlotAddRowBtn.addEventListener('click', () => {
+      const ctx = voiceMultiSlotContext || { dayStartMin: MIN_WORK_TIME, dayEndMin: MAX_WORK_TIME };
+      const lastEnd = voiceMultiSlotDrafts.length > 0 && typeof voiceMultiSlotDrafts[voiceMultiSlotDrafts.length - 1].end === 'number'
+        ? voiceMultiSlotDrafts[voiceMultiSlotDrafts.length - 1].end
+        : ctx.dayStartMin;
+      const defaultEnd = Math.min(lastEnd + 60, ctx.dayEndMin);
+      voiceMultiSlotDrafts.push({
+        start: lastEnd < ctx.dayEndMin ? lastEnd : ctx.dayStartMin,
+        end: defaultEnd > lastEnd ? defaultEnd : ctx.dayEndMin,
+        taskText: '',
+        issue: null,
+      });
+      renderVoiceMultiSlotPreview();
+    });
+  }
+  if (voiceMultiSlotMicBtn) {
+    voiceMultiSlotMicBtn.addEventListener('click', () => {
+      if (voiceMultiSlotWantListening) {
+        stopVoiceMultiSlotRecognition();
+      } else {
+        startVoiceMultiSlotRecognition();
+      }
+    });
+  }
+  if (voiceMultiSlotSaveBtn) {
+    voiceMultiSlotSaveBtn.addEventListener('click', saveVoiceMultiSlots);
+  }
+  if (voiceMultiSlotCancelBtn) {
+    voiceMultiSlotCancelBtn.addEventListener('click', closeVoiceMultiSlotDialog);
+  }
+  if (voiceMultiSlotCloseBtn) {
+    voiceMultiSlotCloseBtn.addEventListener('click', closeVoiceMultiSlotDialog);
+  }
+  if (voiceMultiSlotDialog) {
+    voiceMultiSlotDialog.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      closeVoiceMultiSlotDialog();
+    });
   }
 
   // --- Date Voice Mic and Voice Time Review Listeners ---
@@ -10149,12 +11155,21 @@
   let lastPushSubscribeResult = null;
 
   function urlBase64ToUint8Array(base64String) {
-    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    if (!base64String || typeof base64String !== 'string') {
+      throw new Error('Invalid VAPID public key: expected a non-empty base64url string.');
+    }
+    const clean = base64String.trim();
+    const padding = '='.repeat((4 - (clean.length % 4)) % 4);
+    const base64 = (clean + padding).replace(/-/g, '+').replace(/_/g, '/');
     const rawData = window.atob(base64);
     const outputArray = new Uint8Array(rawData.length);
     for (let i = 0; i < rawData.length; ++i) {
       outputArray[i] = rawData.charCodeAt(i);
+    }
+    if (outputArray.length !== 65 || outputArray[0] !== 0x04) {
+      throw new Error(
+        `Invalid VAPID public key format: expected 65-byte uncompressed P-256 key starting with 0x04 (got ${outputArray.length} bytes).`
+      );
     }
     return outputArray;
   }
@@ -10336,7 +11351,11 @@
     try {
       appServerKeyBytes = urlBase64ToUint8Array(vapidKey);
     } catch (keyErr) {
-      return { ok: false, errorCode: 'invalid_vapid_key', reason: 'Configured VAPID public key is invalid.' };
+      return {
+        ok: false,
+        errorCode: 'invalid_vapid_key',
+        reason: keyErr && keyErr.message ? keyErr.message : 'Configured VAPID public key is invalid.'
+      };
     }
 
     try {
@@ -10417,11 +11436,42 @@
     }
 
     if (reminderSettings.pushEnabled && perm === 'granted') {
-      const reg = swRegistration || (await registerServiceWorkerForPush());
+      let reg = swRegistration || (await registerServiceWorkerForPush());
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        try { reg = await navigator.serviceWorker.ready; swRegistration = reg; } catch (e) {}
+      }
       if (reg && reg.pushManager) {
         try {
           const existing = await reg.pushManager.getSubscription();
           if (existing) {
+            const currentVapidKey = await getConfiguredVapidPublicKeyAsync();
+            if (currentVapidKey) {
+              let expectedKeyBytes = null;
+              try {
+                expectedKeyBytes = urlBase64ToUint8Array(currentVapidKey);
+              } catch (keyErr) {
+                setPushFeedbackMessage(
+                  keyErr && keyErr.message ? keyErr.message : 'Configured VAPID public key is invalid.',
+                  true
+                );
+                updateReminderSettingsUI();
+                return;
+              }
+
+              const existingKeyBytes = existing.options && existing.options.applicationServerKey
+                ? new Uint8Array(existing.options.applicationServerKey)
+                : null;
+
+              if (!existingKeyBytes || !uint8ArraysEqual(existingKeyBytes, expectedKeyBytes)) {
+                const res = await subscribeUserToWebPush();
+                if (!res.ok) {
+                  setPushFeedbackMessage(res.reason || 'Could not update stale push subscription.', true);
+                }
+                updateReminderSettingsUI();
+                return;
+              }
+            }
+
             const subJson = existing.toJSON ? existing.toJSON() : JSON.parse(JSON.stringify(existing));
             await savePushSubscriptionToSupabase(subJson);
           } else {
@@ -10445,12 +11495,13 @@
       return;
     }
 
-    if (!reminderSettings.pushEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') {
-      const res = await subscribeUserToWebPush();
-      if (!res.ok) {
-        setPushFeedbackMessage(res.reason || 'Enable Push Notifications first.', true);
-        return;
-      }
+    // Always ensure an active, valid, and up-to-date push subscription exists before dispatching test push
+    const subRes = await subscribeUserToWebPush();
+    if (!subRes.ok) {
+      setPushFeedbackMessage(subRes.reason || 'Enable Push Notifications first.', true);
+      return;
+    }
+    if (!reminderSettings.pushEnabled) {
       reminderSettings.pushEnabled = true;
       await syncReminderSettingsToSupabase();
       updateReminderSettingsUI();
@@ -10476,8 +11527,15 @@
       });
       const json = await resp.json().catch(() => ({}));
       if (!resp.ok || !json.ok) {
+        if (json && typeof json.removedExpired === 'number' && json.removedExpired > 0 && (!json.sent || json.sent === 0)) {
+          setPushFeedbackMessage(
+            'Your previous push subscription expired and was removed from the server. Click Test Push once more to send to the refreshed browser subscription.',
+            true
+          );
+          return;
+        }
         setPushFeedbackMessage(
-          json.error || `Server test push returned status ${resp.status}. Verify Edge Function deployment & secrets.`,
+          (json && json.error) || `Server test push returned status ${resp.status}. Verify Edge Function deployment & secrets.`,
           true
         );
         return;
@@ -11773,6 +12831,8 @@
       voiceDeleteConfirmDialog,
       voiceEditPreviewDialog,
       voiceTimeReviewDialog,
+      voiceSlotsPromptDialog,
+      voiceMultiSlotDialog,
       voiceNewSlotConfirmDialog,
       meetingAssistantDialog,
       meetingOverrunDialog,
@@ -11781,6 +12841,16 @@
     let closedAny = false;
     for (const d of dialogs) {
       if (d && (d.open || d.hasAttribute('open'))) {
+        if (d === voiceSlotsPromptDialog) {
+          closeVoiceSlotsPromptDialog();
+          closedAny = true;
+          continue;
+        }
+        if (d === voiceMultiSlotDialog) {
+          closeVoiceMultiSlotDialog();
+          closedAny = true;
+          continue;
+        }
         if (d === meetingOverrunDialog) {
           closeMeetingOverrunDialog();
           closedAny = true;
@@ -11920,6 +12990,8 @@
     voiceDeleteConfirmDialog,
     voiceEditPreviewDialog,
     voiceTimeReviewDialog,
+    voiceSlotsPromptDialog,
+    voiceMultiSlotDialog,
     voiceNewSlotConfirmDialog,
     meetingAssistantDialog,
     meetingOverrunDialog,
@@ -11933,7 +13005,9 @@
         rect.left <= e.clientX &&
         e.clientX <= rect.left + rect.width;
       if (!isInDialog) {
-        diag.close();
+        if (diag === voiceSlotsPromptDialog) closeVoiceSlotsPromptDialog();
+        else if (diag === voiceMultiSlotDialog) closeVoiceMultiSlotDialog();
+        else diag.close();
       }
     });
   });
