@@ -22,20 +22,29 @@
 
     .top-auth-area {
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
       margin-bottom: 16px;
       width: 100%;
-      flex-wrap: wrap;
     }
 
     .top-heading-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+      flex-wrap: nowrap;
+    }
+
+    .top-brand-lockup {
       display: inline-flex;
       align-items: center;
       justify-content: flex-start;
       gap: 10px;
-      width: 100%;
+      min-width: 0;
+      flex: 1 1 auto;
     }
 
     .app-title {
@@ -43,8 +52,8 @@
       font-family: inherit;
       font-style: italic;
       font-weight: 800;
-      font-size: clamp(1.4rem, 4vw, 1.85rem);
-      line-height: 1.2;
+      font-size: clamp(1.12rem, 3.8vw, 1.85rem);
+      line-height: 1.18;
       letter-spacing: -0.02em;
       color: #7c3aed;
       /* Fallback solid color (4.5:1+ contrast on light background) */
@@ -56,30 +65,46 @@
     }
 
     .app-title-smiley {
-      width: 28px;
-      height: 28px;
+      height: clamp(34px, 5vw, 42px);
+      width: auto;
+      max-width: 44px;
+      object-fit: contain;
       vertical-align: middle;
       display: inline-block;
       flex-shrink: 0;
       pointer-events: none;
-      filter: drop-shadow(0 2px 4px rgba(219, 39, 119, 0.25));
+      filter: drop-shadow(0 2px 6px rgba(124, 58, 237, 0.24));
     }
 
     .top-buttons-row {
       display: flex;
-      justify-content: flex-end;
+      justify-content: flex-start;
       align-items: center;
-      gap: 7px;
+      gap: 8px;
       flex-wrap: wrap;
       width: 100%;
-      margin-left: auto;
     }
 
-    @media (max-width: 767px) {
-      .top-buttons-row {
-        flex-wrap: wrap;
-        justify-content: flex-start;
+    @media (max-width: 480px) {
+      .top-heading-row {
         gap: 8px;
+      }
+
+      .top-brand-lockup {
+        gap: 8px;
+      }
+
+      .top-utility-icons {
+        gap: 5px;
+      }
+
+      .btn-top-shortcuts.btn-top-icon-only,
+      .btn-top-theme.btn-top-icon-only,
+      .btn-logout.btn-top-icon-only {
+        width: 34px;
+        min-width: 34px;
+        height: 34px;
+        min-height: 34px;
       }
     }
 
@@ -126,6 +151,14 @@
       white-space: nowrap;
       flex-shrink: 0;
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    }
+
+    #btn-top-plan-meeting,
+    #btn-top-change-password {
+      min-height: 34px;
+      padding: 6px 11px;
+      font-size: 0.78rem;
+      border-radius: 9px;
     }
 
     #btn-top-plan-meeting {
@@ -5200,33 +5233,14 @@
 
 <body>
   <div class="container">
-    <!-- TOP AREA: ROW 1 HEADING, ROW 2 RIGHT-ALIGNED BUTTONS -->
+    <!-- TOP AREA: ROW 1 LOGO + HEADING + TOP-RIGHT ICONS, ROW 2 ACTION BUTTONS -->
     <header class="top-auth-area">
-      <!-- Row 1: Heading -->
+      <!-- Row 1: Brand Lockup & Top-Right Utility Icons -->
       <div class="top-heading-row">
-        <p class="app-title">Daily Work Planner</p>
-        <img src="images/happy.svg" alt="" class="app-title-smiley" aria-hidden="true" />
-      </div>
-
-      <!-- Row 2: Right-aligned single-row buttons -->
-      <div class="top-buttons-row">
-        <button type="button" id="btn-top-plan-meeting" class="btn-top-shortcuts"
-          aria-label="Plan a Meeting" title="Plan a Meeting (Tamil / English)">
-          <span class="shortcuts-btn-icon" aria-hidden="true">📅</span>
-          <span class="shortcuts-btn-text">Plan a Meeting</span>
-        </button>
-        <button type="button" id="btn-top-day-schedule" class="btn-top-board" style="display: none;"
-          aria-label="Create Day Schedule">
-          Create Day Schedule
-        </button>
-        <button type="button" id="btn-top-change-password" class="btn-top-change-pwd" style="display: none;"
-          aria-label="Change Password">
-          Change Password
-        </button>
-        <button type="button" id="btn-top-daily-summary" class="btn-top-summary" style="display: none;"
-          aria-label="Open Daily Work Summary">
-          Daily Work Summary
-        </button>
+        <div class="top-brand-lockup">
+          <img src="images/logo.png" alt="Daily Work Planner logo" class="app-title-smiley" />
+          <p class="app-title">Daily Work Planner</p>
+        </div>
         <div class="top-utility-icons">
           <button type="button" id="btn-top-shortcuts-help" class="btn-top-shortcuts btn-top-icon-only"
             aria-label="Keyboard Shortcuts" title="Keyboard Shortcuts (?)">
@@ -5267,6 +5281,27 @@
             </span>
           </button>
         </div>
+      </div>
+
+      <!-- Row 2: Compact Action Buttons -->
+      <div class="top-buttons-row">
+        <button type="button" id="btn-top-change-password" class="btn-top-change-pwd" style="display: none;"
+          aria-label="Change Password">
+          Change Password
+        </button>
+        <button type="button" id="btn-top-plan-meeting" class="btn-top-shortcuts"
+          aria-label="Plan a Meeting" title="Plan a Meeting (Tamil / English)">
+          <span class="shortcuts-btn-icon" aria-hidden="true">📅</span>
+          <span class="shortcuts-btn-text">Plan a Meeting</span>
+        </button>
+        <button type="button" id="btn-top-day-schedule" class="btn-top-board" style="display: none;"
+          aria-label="Create Day Schedule">
+          Create Day Schedule
+        </button>
+        <button type="button" id="btn-top-daily-summary" class="btn-top-summary" style="display: none;"
+          aria-label="Open Daily Work Summary">
+          Daily Work Summary
+        </button>
       </div>
     </header>
 
