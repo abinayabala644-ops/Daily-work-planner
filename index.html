@@ -6560,7 +6560,7 @@
       </div>
 
       <div id="voice-multi-slot-day-info" style="font-size: 0.88rem; font-weight: 700; color: #2563eb; margin-bottom: 8px;"></div>
-      <p id="voice-multi-slot-prompt" class="modal-desc" style="margin-bottom: 10px;">Describe all your work slots one by one with starting time, ending time, and work description (e.g. "10:00 AM to 11:00 AM – Project Development, 11:00 AM to 12:00 PM – Client Meeting"). Say "done" or click Stop when finished.</p>
+      <p id="voice-multi-slot-prompt" class="modal-desc" style="margin-bottom: 10px;">Describe all your work slots one by one with starting time, ending time, and work description (e.g. "10:00 AM to 11:00 AM – Project Development, 11:00 AM to 12:00 PM – Client Meeting"). Say "Done" or "Finished my slots", or click Stop when finished.</p>
 
       <div class="voice-live-status-box" style="margin-bottom: 10px;">
         <div class="voice-live-indicator" style="margin-bottom: 8px;">
@@ -6580,10 +6580,19 @@
 
       <div id="voice-multi-slot-end-confirm-box" class="meeting-calculated-preview" role="status" aria-live="polite" style="display: none; margin: 0 0 12px 0;"></div>
 
+      <div id="voice-multi-slot-final-confirm-panel" class="meeting-calculated-preview" role="alertdialog" aria-labelledby="voice-multi-slot-final-confirm-title" style="display: none; margin: 0 0 12px 0;">
+        <div id="voice-multi-slot-final-confirm-title" style="font-weight: 800; margin-bottom: 4px;">Confirm Schedule Creation</div>
+        <div id="voice-multi-slot-final-confirm-text" style="font-weight: 500; margin-bottom: 10px;"></div>
+        <div class="modal-actions" style="margin-top: 0; gap: 8px; justify-content: flex-end;">
+          <button type="button" id="voice-multi-slot-final-back-btn" class="btn btn-secondary" style="min-height: 34px; padding: 6px 14px;">Cancel</button>
+          <button type="button" id="voice-multi-slot-final-ok-btn" class="btn btn-primary" style="min-height: 34px; padding: 6px 18px;">OK</button>
+        </div>
+      </div>
+
       <div class="modal-actions" style="gap: 8px; flex-wrap: wrap;">
         <button type="button" id="voice-multi-slot-cancel-btn" class="btn btn-secondary">Cancel</button>
         <button type="button" id="voice-multi-slot-mic-btn" class="btn btn-secondary">Stop Listening</button>
-        <button type="button" id="voice-multi-slot-save-btn" class="btn btn-primary" style="display: none;">Create All Slots</button>
+        <button type="button" id="voice-multi-slot-save-btn" class="btn btn-primary" style="display: none;">Finish Creating Slots</button>
       </div>
     </div>
   </dialog>
