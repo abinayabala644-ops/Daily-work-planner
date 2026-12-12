@@ -3196,29 +3196,11 @@
     selectedDateKey = dateKey;
     updateDateButtonsState();
 
-    const dayData = getCurrentDayData();
-    const todayStr = getLocalDateKey(todayDate);
-    const isPastDate = dateKey < todayStr;
-
-    // PART 4: Opening a past date: selecting Yesterday (or any past date from the calendar) opens its Summary
-    // when the day was saved (or when it has at least one valid slot).
-    // Opening any saved day also opens Summary.
-    const hasValidSlot = dayData && Array.isArray(dayData.slots) && dayData.slots.some((s, idx) => isSlotValid(s, idx, dayData.slots, dayData.startMinutes, dayData.endMinutes));
-    const shouldOpenSummary = Boolean(dayData?.savedAt || (isPastDate && hasValidSlot));
-
-    if (shouldOpenSummary) {
-      renderSummaryView();
-      switchView('summary');
-      if (summaryHeaderTitle) {
-        summaryHeaderTitle.focus();
-      }
-    } else {
-      // If the day has draft slots or nothing: open the first page (settings) for that date
-      initSettingsView();
-      switchView('settings');
-      if (startInput) {
-        startInput.focus();
-      }
+    // Show the Starting Time and Ending Time selection page with microphone hidden until confirmed
+    initSettingsView();
+    switchView('settings');
+    if (startInput) {
+      startInput.focus();
     }
   }
 
@@ -3235,8 +3217,73 @@
   });
 
   // --- SETTINGS VIEW LOGIC ---
+  let dateTimeMicConfirmedForSelection = false;
+  let settingsStartEdited = false;
+  let settingsEndEdited = false;
+
+  function hasCompleteFlexibleTimeInput(raw) {
+    if (!raw || typeof raw !== 'string') return false;
+    const t = raw.trim().toLowerCase();
+    return /(?:am|pm|a\.m\.|p\.m\.)$/.test(t) || /^\d{1,2}[:.]\d{2}$/.test(t) || /^\d{3,4}$/.test(t);
+  }
+
+  function syncDateTimeVoiceMicVisibility() {
+    if (!btnDateTimeVoiceMic) return;
+    const startVal = startInput ? startInput.value.trim() : '';
+    const endVal = endInput ? endInput.value.trim() : '';
+    const startParsed = parseFlexibleTime(startVal);
+    const endParsed = parseFlexibleTime(endVal);
+    const bothValid = Boolean(
+      dateTimeMicConfirmedForSelection &&
+      startVal &&
+      endVal &&
+      !startParsed.error &&
+      !endParsed.error &&
+      startParsed.minutes !== null &&
+      endParsed.minutes !== null &&
+      endParsed.minutes > startParsed.minutes
+    );
+    btnDateTimeVoiceMic.style.display = bothValid ? 'inline-flex' : 'none';
+  }
+
+  function confirmSettingsTimesSelection(isLiveTyping = false) {
+    if (!startInput || !endInput) return;
+    const startVal = startInput.value.trim();
+    const endVal = endInput.value.trim();
+    const startParsed = parseFlexibleTime(startVal);
+    const endParsed = parseFlexibleTime(endVal);
+    const valid = Boolean(
+      startVal &&
+      endVal &&
+      !startParsed.error &&
+      !endParsed.error &&
+      startParsed.minutes !== null &&
+      endParsed.minutes !== null &&
+      endParsed.minutes > startParsed.minutes
+    );
+    if (!valid) {
+      dateTimeMicConfirmedForSelection = false;
+      syncDateTimeVoiceMicVisibility();
+      return;
+    }
+    if (isLiveTyping) {
+      if (!(settingsStartEdited || settingsEndEdited)) return;
+      if (!hasCompleteFlexibleTimeInput(startVal) || !hasCompleteFlexibleTimeInput(endVal)) {
+        dateTimeMicConfirmedForSelection = false;
+        syncDateTimeVoiceMicVisibility();
+        return;
+      }
+    }
+    dateTimeMicConfirmedForSelection = true;
+    persistSettingsTimesIfSafe(selectedDateKey, startParsed.minutes, endParsed.minutes);
+    syncDateTimeVoiceMicVisibility();
+  }
+
   function initSettingsView() {
     updateDateButtonsState();
+    dateTimeMicConfirmedForSelection = false;
+    settingsStartEdited = false;
+    settingsEndEdited = false;
 
     const dayData = getCurrentDayData();
     const startMins = dayData && typeof dayData.startMinutes === "number" ? dayData.startMinutes : null;
@@ -3246,6 +3293,7 @@
     endInput.value = endMins !== null ? formatMinutesTo12Hour(endMins) : "";
 
     clearSettingsErrors();
+    syncDateTimeVoiceMicVisibility();
 
     // Auto-focus starting time input if settings view is active
     setTimeout(() => {
@@ -3263,12 +3311,18 @@
   function handleTimeFieldBlur(inputEl) {
     if (!inputEl) return;
     const val = inputEl.value.trim();
-    if (!val) return;
+    if (!val) {
+      confirmSettingsTimesSelection(false);
+      return;
+    }
     const parsed = parseFlexibleTime(val);
     if (!parsed.error && parsed.minutes !== null) {
       inputEl.value = formatMinutesTo12Hour(parsed.minutes);
     }
     persistSettingsTimesFromInputs();
+    if (inputEl === endInput || settingsStartEdited || settingsEndEdited) {
+      confirmSettingsTimesSelection(false);
+    }
   }
 
   function persistSettingsTimesIfSafe(dateKey, startMins, endMins) {
@@ -3316,10 +3370,19 @@
   }
 
   if (startInput) {
+    startInput.addEventListener('input', () => {
+      settingsStartEdited = true;
+      confirmSettingsTimesSelection(true);
+    });
+    startInput.addEventListener('change', () => {
+      settingsStartEdited = true;
+      handleTimeFieldBlur(startInput);
+    });
     startInput.addEventListener('blur', () => handleTimeFieldBlur(startInput));
     startInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
+        settingsStartEdited = true;
         handleTimeFieldBlur(startInput);
         if (endInput) {
           endInput.focus();
@@ -3329,10 +3392,25 @@
   }
 
   if (endInput) {
-    endInput.addEventListener('blur', () => handleTimeFieldBlur(endInput));
+    endInput.addEventListener('focus', () => {
+      settingsEndEdited = true;
+    });
+    endInput.addEventListener('input', () => {
+      settingsEndEdited = true;
+      confirmSettingsTimesSelection(true);
+    });
+    endInput.addEventListener('change', () => {
+      settingsEndEdited = true;
+      handleTimeFieldBlur(endInput);
+    });
+    endInput.addEventListener('blur', () => {
+      settingsEndEdited = true;
+      handleTimeFieldBlur(endInput);
+    });
     endInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
+        settingsEndEdited = true;
         handleTimeFieldBlur(endInput);
         if (settingsNextBtn && !settingsNextBtn.disabled) {
           settingsNextBtn.click();
@@ -9828,12 +9906,32 @@
       if ((!state || !state.days || !state.days[targetKey]) && typeof loadFromLocalStorage === 'function') {
         loadFromLocalStorage();
       }
-      const contInfo = getVoiceMultiSlotContinuationInfo(targetKey);
-      if (contInfo.hasSavedSlots) {
-        openVoiceMultiSlotDialog(contInfo.dateKey, contInfo.dayStartMin, contInfo.dayEndMin);
+      const startVal = startInput ? startInput.value.trim() : '';
+      const endVal = endInput ? endInput.value.trim() : '';
+      const startParsed = parseFlexibleTime(startVal);
+      const endParsed = parseFlexibleTime(endVal);
+      const hasConfirmedInputs = Boolean(
+        dateTimeMicConfirmedForSelection &&
+        startVal &&
+        endVal &&
+        !startParsed.error &&
+        !endParsed.error &&
+        startParsed.minutes !== null &&
+        endParsed.minutes !== null &&
+        endParsed.minutes > startParsed.minutes
+      );
+      if (!hasConfirmedInputs) {
+        syncDateTimeVoiceMicVisibility();
         return;
       }
-      openVoiceLangDialog('dateTime');
+
+      const appliedTimes = persistSettingsTimesIfSafe(targetKey, startParsed.minutes, endParsed.minutes);
+      const contInfo = getVoiceMultiSlotContinuationInfo(
+        targetKey,
+        appliedTimes ? startParsed.minutes : null,
+        appliedTimes ? endParsed.minutes : null
+      );
+      openVoiceMultiSlotDialog(contInfo.dateKey, contInfo.dayStartMin, contInfo.dayEndMin);
     });
   }
 
@@ -14570,13 +14668,14 @@
 
       document.documentElement.classList.add('auth-ready');
 
-      // A signed-in user who opens the site lands on Home (My Work Board)
+      // Open the Starting Time and Ending Time selection page first with microphone hidden until confirmed
       selectedDateKey = getLocalDateKey(todayDate);
       startLiveTimers();
       await registerServiceWorkerForPush();
       await reconcilePushSubscriptionOnLoad();
       startReminderAndOverrunTimers();
-      switchView('home');
+      initSettingsView();
+      switchView('settings');
       await renderHomeView();
     } catch (e) {
       console.error('Auth verification error:', e);
