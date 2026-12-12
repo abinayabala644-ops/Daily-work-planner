@@ -6552,7 +6552,11 @@
           <span style="font-size: 1.3rem;" aria-hidden="true">🎙️</span>
           <h3 class="modal-title" style="margin: 0;">Voice Daily Slots Assistant</h3>
         </div>
-        <button type="button" id="voice-multi-slot-close-btn" class="calendar-close-btn" aria-label="Close voice daily slots dialog">&times;</button>
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <button type="button" id="voice-multi-lang-en-pill" class="meeting-lang-pill active" aria-pressed="true" title="Speak &amp; prompts in English">EN</button>
+          <button type="button" id="voice-multi-lang-ta-pill" class="meeting-lang-pill" aria-pressed="false" title="Speak &amp; prompts in Tamil">தமிழ்</button>
+          <button type="button" id="voice-multi-slot-close-btn" class="calendar-close-btn" aria-label="Close voice daily slots dialog">&times;</button>
+        </div>
       </div>
 
       <div id="voice-multi-slot-day-info" style="font-size: 0.88rem; font-weight: 700; color: #2563eb; margin-bottom: 8px;"></div>
@@ -6573,6 +6577,8 @@
         <button type="button" id="voice-multi-slot-add-row-btn" class="btn btn-secondary" style="padding: 4px 10px; font-size: 0.8rem; min-height: 30px;">+ Add Slot</button>
       </div>
       <div id="voice-multi-slot-preview-list" class="voice-slot-picker-list" style="max-height: 220px; margin: 6px 0 12px 0;"></div>
+
+      <div id="voice-multi-slot-end-confirm-box" class="meeting-calculated-preview" role="status" aria-live="polite" style="display: none; margin: 0 0 12px 0;"></div>
 
       <div class="modal-actions" style="gap: 8px; flex-wrap: wrap;">
         <button type="button" id="voice-multi-slot-cancel-btn" class="btn btn-secondary">Cancel</button>
