@@ -36,6 +36,12 @@
       gap: 10px;
       width: 100%;
       flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .top-heading-row::-webkit-scrollbar {
+      display: none;
     }
 
     .top-brand-lockup {
@@ -44,7 +50,9 @@
       justify-content: flex-start;
       gap: 10px;
       min-width: 0;
-      flex: 0 1 auto;
+      flex: 0 0 auto;
+      flex-wrap: nowrap;
+      white-space: nowrap;
     }
 
     .brand-logo-btn {
@@ -52,7 +60,7 @@
       align-items: center;
       gap: 7px;
       padding: 2px 4px;
-      margin: -2px 0 -2px -4px;
+      margin: -2px 0;
       border: none;
       border-radius: 10px;
       background: transparent;
@@ -77,7 +85,7 @@
     .brand-logo-text {
       font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
       font-weight: 800;
-      font-size: clamp(1.18rem, 3.6vw, 1.72rem);
+      font-size: clamp(1.02rem, 2.9vw, 1.38rem);
       line-height: 1;
       letter-spacing: -0.03em;
       color: #2e0249;
@@ -99,7 +107,7 @@
       font-family: inherit;
       font-style: italic;
       font-weight: 800;
-      font-size: clamp(1.12rem, 3.8vw, 1.85rem);
+      font-size: clamp(1.08rem, 3.4vw, 1.6rem);
       line-height: 1.18;
       letter-spacing: -0.02em;
       color: #7c3aed;
@@ -108,7 +116,8 @@
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       user-select: none;
-      word-break: break-word;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .app-title-smiley {
@@ -134,13 +143,12 @@
 
     @media (max-width: 639px) {
       .top-heading-row {
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         gap: 8px;
       }
 
       .top-header-right {
-        flex-wrap: wrap;
-        max-width: 100%;
+        flex-wrap: nowrap;
       }
     }
 
@@ -154,7 +162,7 @@
       }
 
       .brand-logo-text {
-        font-size: clamp(1.02rem, 4.4vw, 1.25rem);
+        font-size: clamp(0.92rem, 3.8vw, 1.12rem);
       }
 
       .top-header-right {
