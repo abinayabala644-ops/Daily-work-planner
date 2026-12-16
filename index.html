@@ -47,6 +47,43 @@
       flex: 0 1 auto;
     }
 
+    .brand-logo-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 2px 4px;
+      margin: -2px 0 -2px -4px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: opacity 0.16s ease, transform 0.16s ease, background-color 0.16s ease;
+    }
+
+    .brand-logo-btn:hover {
+      background: rgba(124, 58, 237, 0.08);
+    }
+
+    .brand-logo-btn:active {
+      transform: scale(0.98);
+    }
+
+    .brand-logo-btn:focus-visible {
+      outline: 2px solid #7c3aed;
+      outline-offset: 2px;
+    }
+
+    .brand-logo-text {
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      font-weight: 800;
+      font-size: clamp(1.18rem, 3.6vw, 1.72rem);
+      line-height: 1;
+      letter-spacing: -0.03em;
+      color: #2e0249;
+      user-select: none;
+    }
+
     .top-header-right {
       display: inline-flex;
       align-items: center;
@@ -109,7 +146,15 @@
 
     @media (max-width: 480px) {
       .top-brand-lockup {
-        gap: 8px;
+        gap: 7px;
+      }
+
+      .brand-logo-btn {
+        gap: 5px;
+      }
+
+      .brand-logo-text {
+        font-size: clamp(1.02rem, 4.4vw, 1.25rem);
       }
 
       .top-header-right {
@@ -4515,6 +4560,14 @@
       border-color: #22c55e;
     }
 
+    [data-theme="dark"] .brand-logo-btn:hover {
+      background: rgba(167, 139, 250, 0.14);
+    }
+
+    [data-theme="dark"] .brand-logo-text {
+      color: #f3e8ff;
+    }
+
     [data-theme="dark"] .btn-top-summary,
     [data-theme="dark"] .btn-top-change-pwd {
       background: #4c1d95;
@@ -5236,7 +5289,11 @@
       <!-- Row 1: Brand Lockup on Left, Header Actions & Utility Icons on Right -->
       <div class="top-heading-row">
         <div class="top-brand-lockup">
-          <img src="images/logo.png" alt="Daily Work Planner logo" class="app-title-smiley" />
+          <button type="button" id="brand-logo-btn" class="brand-logo-btn"
+            aria-label="Hamun — View My Day" title="Hamun — View My Day">
+            <img src="images/logo.png" alt="Hamun logo" class="app-title-smiley" />
+            <span class="brand-logo-text">Hamun</span>
+          </button>
           <p class="app-title">Daily Work Planner</p>
         </div>
         <div class="top-header-right">
@@ -6080,7 +6137,7 @@
             </tr>
             <tr>
               <td><kbd>Alt</kbd> + <kbd>H</kbd></td>
-              <td>Go to My Work Board</td>
+              <td>Go to View My Day</td>
             </tr>
           </tbody>
         </table>

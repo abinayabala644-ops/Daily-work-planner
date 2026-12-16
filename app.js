@@ -119,6 +119,7 @@
 
   // Top Bar Navigation Elements
   const btnTopDaySchedule = document.getElementById('btn-top-day-schedule');
+  const brandLogoBtn = document.getElementById('brand-logo-btn');
 
   // My Week Review Elements
   const btnActivityWeekReview = document.getElementById('btn-activity-week-review');
@@ -1577,12 +1578,9 @@
 
     if (tab === 'today') {
       // Choosing "Today Schedule" directly opens the Daily Work Planner for TODAY
-      const todayStr = getLocalDateKey(todayDate);
-      selectedDateKey = todayStr;
-      updateDateButtonsState();
-      initSettingsView();
-      switchView('settings');
-      if (startInput) startInput.focus();
+      flushPendingDebouncedSave();
+      clearSummarySaveMessage();
+      openSettingsForDate(getLocalDateKey(todayDate));
       return;
     }
 
@@ -3027,8 +3025,22 @@
     }
   }
 
+  async function handleBrandLogoClick(e) {
+    if (e && typeof e.preventDefault === 'function') {
+      e.preventDefault();
+    }
+    await proceedGoToHome();
+    if (homeTodayProgressCard && homeTodayProgressCard.style.display !== 'none' && typeof homeTodayProgressCard.scrollIntoView === 'function') {
+      homeTodayProgressCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
   if (btnTopDaySchedule) {
     btnTopDaySchedule.addEventListener('click', handleTopDayScheduleClick);
+  }
+
+  if (brandLogoBtn) {
+    brandLogoBtn.addEventListener('click', handleBrandLogoClick);
   }
 
   if (prevSummaryNextBtn) {
@@ -3190,9 +3202,7 @@
     selectedDateText.textContent = formatFullDisplayDate(selectedObj);
   }
 
-  function handleSelectDate(dateKey) {
-    flushPendingDebouncedSave();
-    clearSummarySaveMessage();
+  function openSettingsForDate(dateKey) {
     selectedDateKey = dateKey;
     updateDateButtonsState();
 
@@ -3202,6 +3212,12 @@
     if (startInput) {
       startInput.focus();
     }
+  }
+
+  function handleSelectDate(dateKey) {
+    flushPendingDebouncedSave();
+    clearSummarySaveMessage();
+    openSettingsForDate(dateKey);
   }
 
   btnYesterday.addEventListener('click', () => {
@@ -3220,12 +3236,6 @@
   let dateTimeMicConfirmedForSelection = false;
   let settingsStartEdited = false;
   let settingsEndEdited = false;
-
-  function hasCompleteFlexibleTimeInput(raw) {
-    if (!raw || typeof raw !== 'string') return false;
-    const t = raw.trim().toLowerCase();
-    return /(?:am|pm|a\.m\.|p\.m\.)$/.test(t) || /^\d{1,2}[:.]\d{2}$/.test(t) || /^\d{3,4}$/.test(t);
-  }
 
   function syncDateTimeVoiceMicVisibility() {
     if (!btnDateTimeVoiceMic) return;
@@ -3266,13 +3276,8 @@
       syncDateTimeVoiceMicVisibility();
       return;
     }
-    if (isLiveTyping) {
-      if (!(settingsStartEdited || settingsEndEdited)) return;
-      if (!hasCompleteFlexibleTimeInput(startVal) || !hasCompleteFlexibleTimeInput(endVal)) {
-        dateTimeMicConfirmedForSelection = false;
-        syncDateTimeVoiceMicVisibility();
-        return;
-      }
+    if (isLiveTyping && !(settingsStartEdited || settingsEndEdited)) {
+      return;
     }
     dateTimeMicConfirmedForSelection = true;
     persistSettingsTimesIfSafe(selectedDateKey, startParsed.minutes, endParsed.minutes);
@@ -3295,9 +3300,16 @@
     clearSettingsErrors();
     syncDateTimeVoiceMicVisibility();
 
-    // Auto-focus starting time input if settings view is active
+    // Auto-focus starting time input only if user hasn't already focused/edited ending time
     setTimeout(() => {
-      if (views.settings && views.settings.classList.contains('active') && startInput) {
+      if (
+        views.settings &&
+        views.settings.classList.contains('active') &&
+        startInput &&
+        !settingsStartEdited &&
+        !settingsEndEdited &&
+        document.activeElement !== endInput
+      ) {
         startInput.focus();
       }
     }, 50);
@@ -3310,15 +3322,19 @@
 
   function handleTimeFieldBlur(inputEl) {
     if (!inputEl) return;
+    const isSettingsInput = inputEl === startInput || inputEl === endInput;
     const val = inputEl.value.trim();
     if (!val) {
-      confirmSettingsTimesSelection(false);
+      if (isSettingsInput) {
+        confirmSettingsTimesSelection(false);
+      }
       return;
     }
     const parsed = parseFlexibleTime(val);
     if (!parsed.error && parsed.minutes !== null) {
       inputEl.value = formatMinutesTo12Hour(parsed.minutes);
     }
+    if (!isSettingsInput) return;
     persistSettingsTimesFromInputs();
     if (inputEl === endInput || settingsStartEdited || settingsEndEdited) {
       confirmSettingsTimesSelection(false);
@@ -3412,9 +3428,6 @@
         e.preventDefault();
         settingsEndEdited = true;
         handleTimeFieldBlur(endInput);
-        if (settingsNextBtn && !settingsNextBtn.disabled) {
-          settingsNextBtn.click();
-        }
       }
     });
   }
