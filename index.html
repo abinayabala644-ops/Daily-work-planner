@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Outfit:wght@700;800&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,700;1,800&family=JetBrains+Mono:wght@500;600&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Cormorant+Garamond:ital,wght@1,500&family=Outfit:wght@700;800&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,700;1,800&family=JetBrains+Mono:wght@500;600&display=swap"
     rel="stylesheet" />
   <style>
     /* Prevent flash of unauthenticated planner content */
@@ -46,9 +46,10 @@
 
     .top-brand-lockup {
       display: inline-flex;
-      align-items: center;
-      justify-content: flex-start;
-      gap: 10px;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 3px;
       min-width: 0;
       flex: 0 0 auto;
       flex-wrap: nowrap;
@@ -120,10 +121,7 @@
       font-size: clamp(1.02rem, 2.9vw, 1.38rem);
       line-height: 1;
       letter-spacing: 0.025em;
-      color: #3b0764;
-      background: linear-gradient(115deg, #2e0249 0%, #5b21b6 62%, #be185d 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      color: #000000;
       user-select: none;
     }
 
@@ -139,17 +137,14 @@
 
     .app-title {
       margin: 0;
-      font-family: inherit;
+      padding-left: 2px;
+      font-family: 'Cormorant Garamond', Georgia, serif;
       font-style: italic;
-      font-weight: 800;
-      font-size: clamp(1.08rem, 3.4vw, 1.6rem);
-      line-height: 1.18;
-      letter-spacing: -0.02em;
-      color: #7c3aed;
-      /* Fallback solid color (4.5:1+ contrast on light background) */
-      background: linear-gradient(135deg, #7c3aed 0%, #db2777 50%, #ea580c 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      font-weight: 500;
+      font-size: 1.075rem;
+      line-height: 1.15;
+      letter-spacing: 0.3px;
+      color: #991B1B;
       user-select: none;
       white-space: nowrap;
       flex-shrink: 0;
@@ -189,7 +184,7 @@
 
     @media (max-width: 480px) {
       .top-brand-lockup {
-        gap: 7px;
+        gap: 2px;
       }
 
       .brand-logo-btn {
@@ -4620,10 +4615,11 @@
     }
 
     [data-theme="dark"] .brand-logo-text {
-      color: #f3e8ff;
-      background: linear-gradient(115deg, #f5f3ff 0%, #ddd6fe 62%, #f9a8d4 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      color: #000000;
+    }
+
+    [data-theme="dark"] .app-title {
+      color: #991B1B;
     }
 
     [data-theme="dark"] .btn-top-summary,
@@ -5689,7 +5685,7 @@
       <div class="header-row">
         <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
           <div>
-            <h1 class="header-title">Daily Work Planner</h1>
+            <h1 class="header-title">Schedule Setup</h1>
             <p class="header-subtitle">Plan your day one slot at a time</p>
           </div>
           <div class="planner-header-tools">
