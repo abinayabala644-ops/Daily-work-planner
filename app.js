@@ -2628,8 +2628,9 @@
         });
 
         li.appendChild(btn);
-        ul.appendChild(li);
       }
+
+      ul.appendChild(li);
 
       // Update classes and dynamic elements in place
       const rowBtn = li.querySelector('.today-progress-btn');
@@ -8018,8 +8019,9 @@
     const validPairs = [];
     for (const sMin of startCandidates) {
       for (const eMin of endCandidates) {
-        if (eMin > sMin && (eMin - sMin) <= 720) {
-          validPairs.push({ start: sMin, end: eMin });
+        const normalizedEnd = (eMin === 0 && sMin > 0 && dayEndMin === 1440) ? 1440 : eMin;
+        if (normalizedEnd > sMin && (normalizedEnd - sMin) <= 720) {
+          validPairs.push({ start: sMin, end: normalizedEnd });
         }
       }
     }
@@ -8410,7 +8412,8 @@
     const resolvedDateKey = targetDateKey || (typeof voiceMultiSlotContext !== 'undefined' && voiceMultiSlotContext ? voiceMultiSlotContext.dateKey : null);
     const todayKey = getLocalDateKey(new Date());
     const isTodayTarget = !resolvedDateKey || resolvedDateKey === todayKey;
-    const defaultDayStart = typeof dayStartMin === 'number' ? dayStartMin : 540;
+    const defaultDayStart = typeof dayStartMin === 'number' && !isNaN(dayStartMin) ? dayStartMin : 540;
+    const defaultDayEnd = typeof dayEndMin === 'number' && !isNaN(dayEndMin) ? dayEndMin : 1440;
     const effectiveContStart = (typeof continuationStartMin === 'number' && !isNaN(continuationStartMin))
       ? continuationStartMin
       : (typeof voiceMultiSlotContext !== 'undefined' &&
@@ -8423,8 +8426,33 @@
     const dateAwareBaseAnchor = () => (
       effectiveContStart !== null
         ? effectiveContStart
-        : (isTodayTarget ? getDeviceCurrentMinutes() : defaultDayStart)
+        : (typeof dayStartMin === 'number' && !isNaN(dayStartMin)
+            ? dayStartMin
+            : (isTodayTarget ? getDeviceCurrentMinutes() : defaultDayStart))
     );
+    const findAvailableVoiceGapForDuration = (durationMinutes, extraOccupied = []) => {
+      const savedRanges = resolvedDateKey && typeof getExistingActiveVoiceSlotRanges === 'function'
+        ? getExistingActiveVoiceSlotRanges(resolvedDateKey)
+        : [];
+      const occupied = [...savedRanges, ...extraOccupied]
+        .filter((r) => r && typeof r.start === 'number' && typeof r.end === 'number' && r.end > r.start)
+        .map((r) => ({ start: r.start, end: r.end }))
+        .sort((a, b) => a.start - b.start || a.end - b.end);
+      let scanCursor = defaultDayStart;
+      for (const r of occupied) {
+        if (r.end <= scanCursor) continue;
+        if (r.start - scanCursor >= durationMinutes) {
+          return scanCursor;
+        }
+        if (r.end > scanCursor) {
+          scanCursor = r.end;
+        }
+      }
+      if (defaultDayEnd - scanCursor >= durationMinutes) {
+        return scanCursor;
+      }
+      return scanCursor;
+    };
 
     const hasSingleExplicitClockToken = (chunk) => {
       if (!chunk || typeof chunk !== 'string') return false;
@@ -8451,7 +8479,12 @@
         const baseNowOrDay = dateAwareBaseAnchor();
         let startMin;
         if (isSameTime || isFromNow) {
-          startMin = relCursorMin !== null ? Math.max(baseNowOrDay, relCursorMin) : baseNowOrDay;
+          const nowOrDay = isTodayTarget ? getDeviceCurrentMinutes() : baseNowOrDay;
+          startMin = relCursorMin !== null ? Math.max(nowOrDay, relCursorMin) : nowOrDay;
+        } else if (isSequentialCue && items.length > 0 && relCursorMin !== null) {
+          startMin = relCursorMin;
+        } else if (items.length === 0 && effectiveContStart !== null) {
+          startMin = findAvailableVoiceGapForDuration(relDur.durationMinutes, items);
         } else if (isSequentialCue || relCursorMin !== null) {
           startMin = relCursorMin !== null ? relCursorMin : baseNowOrDay;
         } else {
@@ -8745,7 +8778,9 @@
   }
 
   function syncVoiceMultiSlotDrafts() {
-    voiceMultiSlotDrafts = [...voiceMultiSlotPendingDrafts, ...voiceMultiSlotCurrentDrafts];
+    voiceMultiSlotDrafts = [...voiceMultiSlotPendingDrafts, ...voiceMultiSlotCurrentDrafts].sort(
+      (a, b) => (typeof a.start === 'number' ? a.start : Infinity) - (typeof b.start === 'number' ? b.start : Infinity)
+    );
   }
 
   function updateVoiceMultiSlotHeaderInfo() {
@@ -9123,19 +9158,28 @@
               const curValid = voiceMultiSlotCurrentDrafts.every(it => !it.issue);
               const combinedMaxEnd = [...voiceMultiSlotPendingDrafts, ...voiceMultiSlotCurrentDrafts]
                 .reduce((mx, it) => (typeof it.end === 'number' && it.end > mx ? it.end : mx), -1);
-              if (curValid && typeof ctx.dayEndMin === 'number' && combinedMaxEnd === ctx.dayEndMin) {
+              if (curValid) {
                 commitParsedItemsToPending(voiceMultiSlotCurrentDrafts, ctx);
                 voiceMultiSlotBaseTranscript = '';
                 voiceMultiSlotCurrentDrafts = [];
                 if (voiceMultiSlotTranscript) voiceMultiSlotTranscript.value = '';
                 syncVoiceMultiSlotDrafts();
+                updateVoiceMultiSlotHeaderInfo();
                 renderVoiceMultiSlotPreview();
-                sessionCompleted = true;
-                stopVoiceMultiSlotRecognition();
-                if (voiceMultiSlotStatusText) {
-                  voiceMultiSlotStatusText.textContent = 'Saving all slots…';
+                if (typeof ctx.dayEndMin === 'number' && combinedMaxEnd === ctx.dayEndMin) {
+                  sessionCompleted = true;
+                  stopVoiceMultiSlotRecognition();
+                  if (voiceMultiSlotStatusText) {
+                    voiceMultiSlotStatusText.textContent = 'Saving all slots…';
+                  }
+                  saveVoiceMultiSlots();
+                  return;
                 }
-                saveVoiceMultiSlots();
+                const nextAnchor = getActiveVoiceSlotAnchor(ctx);
+                const nextStr = typeof nextAnchor === 'number' ? formatMinutesTo12Hour(nextAnchor) : formatMinutesTo12Hour(ctx.dayStartMin);
+                if (voiceMultiSlotStatusText) {
+                  voiceMultiSlotStatusText.textContent = `Listening… Next slot starts at ${nextStr}. Speak next task or click Finish Creating Slots.`;
+                }
                 return;
               }
             }
@@ -9302,17 +9346,29 @@
           return;
         }
 
-        const combined = [voiceMultiSlotBaseTranscript, finalSeg.trim(), lastInterimSegment]
+        if (finalSeg) {
+          voiceMultiSlotBaseTranscript = [voiceMultiSlotBaseTranscript, finalSeg]
+            .filter(Boolean)
+            .join(' ')
+            .trim();
+          consumedResultsCount = resultsLen;
+        }
+
+        const displayTranscript = [voiceMultiSlotBaseTranscript, lastInterimSegment]
           .filter(Boolean)
           .join(' ')
           .trim();
 
         if (voiceMultiSlotTranscript) {
-          voiceMultiSlotTranscript.value = combined;
+          voiceMultiSlotTranscript.value = displayTranscript;
+        }
+
+        if (!finalSeg) {
+          return;
         }
 
         voiceMultiSlotCurrentDrafts = parseSpokenMultiSlots(
-          combined,
+          voiceMultiSlotBaseTranscript,
           ctx.dayStartMin,
           ctx.dayEndMin,
           ctx.dateKey,
