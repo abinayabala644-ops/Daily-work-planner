@@ -88,11 +88,56 @@
     showError(decodeURIComponent(authErrorDesc.replace(/\+/g, ' ')));
   }
 
+  const OAUTH_RETURN_STORAGE_KEY = 'dwp_oauth_return_url';
+
+  function getSafeOAuthReturnUrl(rawCandidate) {
+    if (!rawCandidate || typeof rawCandidate !== 'string') return null;
+    const trimmed = rawCandidate.trim();
+    if (!trimmed || trimmed.startsWith('//')) return null;
+    try {
+      const parsed = new URL(trimmed, window.location.origin);
+      if (parsed.origin !== window.location.origin) return null;
+      if (parsed.pathname !== '/oauth/consent') return null;
+      const authId = (parsed.searchParams.get('authorization_id') || '').trim();
+      if (!authId) return null;
+      return `${parsed.pathname}?authorization_id=${encodeURIComponent(authId)}`;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function resolvePostLoginDestination() {
+    const params = new URLSearchParams(window.location.search);
+    const fromQuery = getSafeOAuthReturnUrl(params.get('redirect'));
+    let fromStorage = null;
+    try {
+      fromStorage = getSafeOAuthReturnUrl(sessionStorage.getItem(OAUTH_RETURN_STORAGE_KEY));
+      sessionStorage.removeItem(OAUTH_RETURN_STORAGE_KEY);
+    } catch (e) {}
+    return fromQuery || fromStorage || 'index.html';
+  }
+
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const safeRedirect = getSafeOAuthReturnUrl(params.get('redirect'));
+    if (safeRedirect) {
+      sessionStorage.setItem(OAUTH_RETURN_STORAGE_KEY, safeRedirect);
+    }
+  } catch (e) {}
+
+  let postLoginRedirectStarted = false;
+
+  function redirectAfterLoginOnce() {
+    if (postLoginRedirectStarted) return;
+    postLoginRedirectStarted = true;
+    window.location.replace(resolvePostLoginDestination());
+  }
+
   // If user already has an active session, redirect to index.html (unless in recovery/reset mode)
   if (supabaseClient && currentMode !== 'reset') {
     supabaseClient.auth.getSession().then(({ data }) => {
       if (data && data.session && data.session.user) {
-        window.location.replace('index.html');
+        redirectAfterLoginOnce();
       }
     }).catch(() => {
       // Ignore session check error on initial page load
@@ -106,7 +151,7 @@
         currentMode = 'reset';
         updateModeUI();
       } else if (event === 'SIGNED_IN' && session && session.user && currentMode !== 'reset') {
-        window.location.replace('index.html');
+        redirectAfterLoginOnce();
       }
     });
   }
